@@ -1,6 +1,8 @@
 /* Map ve Sayfa */
 
 body {
+  display: flex;
+  flex-direction: column;
   height: 100%;
   width: 100%;
   margin: 0;
@@ -12,7 +14,8 @@ html {
 }
 
 .map {
-  height: calc(100% - 46px);
+  flex: 1;
+  min-height: 0;
   width: 100%;
   
 }
