@@ -73,7 +73,7 @@ input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--teal)}
 input:not([type=checkbox],[type=range]),select{background:white;border:1px solid #aebec8;border-radius:3px;padding:7px 9px;width:100%}
 .search{padding:10px}
 .search button,.actions button:not(.primary){border:1px solid #abbac3}
-.table{flex:auto;overflow:auto}
+.table{flex:auto;min-height:100px;overflow:auto}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;text-align:left;font-variant-numeric:tabular-nums}
 th,td{padding:7px 9px;border-bottom:1px solid #dee6ea;border-right:1px solid #e7ecee}
 th{position:sticky;top:0;background:#eaf0f4;color:#314b5e;font-weight:600;z-index:1}
@@ -147,7 +147,7 @@ footer{gap:14px;color:#c5d6df;font:12px ui-monospace,Consolas,monospace;padding-
  #map .ol-scale-line{left:4px;bottom:3px}
  #map .ol-attribution{font-size:10px}
 }
-@media(max-height:450px){
+@media(max-height:450px) and (min-width:481px){
  :root{--head:44px;--foot:32px}
  header{display:flex}
  h1{font-size:0;gap:0}
@@ -160,5 +160,14 @@ footer{gap:14px;color:#c5d6df;font:12px ui-monospace,Consolas,monospace;padding-
  .window{min-height:0}
  #tasks button span{display:none}
 }
-#workspace.sheet-open #drawBar{display:none}
+@media(max-height:450px) and (max-width:480px){
+ :root{--head:80px;--foot:32px}
+ header{grid-template-rows:34px 43px}
+ header button{min-height:32px}
+ #guide{display:none}
+ #drawBar{bottom:25px;gap:1px;padding:3px}
+ #drawBar button{min-height:29px}
+}
+#workspace.sheet-open #drawBar,
+#workspace:has(.window.max:not([hidden])) #drawBar{display:none}
 #workspace.sheet-open #status{top:10px;bottom:auto}

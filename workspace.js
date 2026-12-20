@@ -101,6 +101,36 @@ const desk=(() => {
     function hideAll() {
         panels.filter(w=>!w.hidden).forEach(w=>minimize(w));
     }
+    function revealMap() {
+        if (compact.matches) return hideAll();
+        for (const w of panels) {
+            if (!w.hidden && (w.classList.contains('max') ||
+                w.offsetWidth*w.offsetHeight>area.clientWidth*area.clientHeight*.65)) minimize(w);
+        }
+    }
+    function fitPadding() {
+        revealMap();
+        // Fit the route in usable map space. Keep the records and coordinates
+        // available alongside it whenever there is enough room.
+        const width=area.clientWidth, height=area.clientHeight;
+        let box=[24,24,width-68,height-44];
+        const size=([l,t,r,b])=>Math.max(0,r-l)*Math.max(0,b-t);
+        const minimum=size(box)*.2;
+        for (const id of ['archive','inspector','editor','layers','help']) {
+            const w=$(id);
+            if (w.hidden) continue;
+            const [l,t,r,b]=box;
+            const x=w.offsetLeft,y=w.offsetTop,endX=x+w.offsetWidth,endY=y+w.offsetHeight;
+            if (x>=r || y>=b || endX<=l || endY<=t) continue;
+            const options=[[l,t,x-16,b],[endX+16,t,r,b],[l,t,r,y-16],[l,endY+16,r,b]];
+            const best=options.filter(([left,top,right,bottom])=>right-left>=230 && bottom-top>=150)
+                .sort((a,b)=>size(b)-size(a))[0];
+            if (best && size(best)>=minimum) box=best;
+            else minimize(w);
+        }
+        const [l,t,r,b]=box;
+        return [t,width-r,height-b,l];
+    }
     function open(id) {
         const w=$(id);
         if (compact.matches && w.hidden) hideAll();
@@ -192,5 +222,5 @@ const desk=(() => {
             for(const w of panels) if (!w.hidden) place(w,w.offsetLeft,w.offsetTop);
         }
     });
-    return {open,toggle,minimize,active,hideAll,labels};
+    return {open,toggle,minimize,active,revealMap,fitPadding,labels};
 })();

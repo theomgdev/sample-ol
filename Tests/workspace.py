@@ -61,6 +61,7 @@ def check(browser,url,locale,width,height):
     click('#example')
     page.fill('#name','Route 1')
     click('#form .primary')
+    page.wait_for_function("k=>JSON.parse(localStorage.getItem(k))?.length===1",arg=KEY)
     assert need('#count').inner_text()=='1'
     page.reload()
     click('#library')
@@ -98,6 +99,7 @@ def check(browser,url,locale,width,height):
     click('#editorTask')
     assert need('#name').input_value()=='Route 2'
     click('#form .primary')
+    page.wait_for_function("k=>JSON.parse(localStorage.getItem(k)).length===2",arg=KEY)
     stored=page.evaluate('key=>JSON.parse(localStorage.getItem(key))',KEY)
     assert len(stored)==2 and len(stored[1]['coordinates'])==2
     if not need('#archive').is_visible():
@@ -167,6 +169,149 @@ def first_pan(browser,url):
     page.close()
     print('First drag on load and after selecting a line passed',flush=True)
 
+def interactions(browser,url):
+    def sample(title):
+        page.click('#example')
+        page.fill('#name',title)
+        page.click('#form .primary')
+        page.wait_for_function("name=>JSON.parse(localStorage.getItem('ck:sample-ol:lines:v1'))?.some(r=>r.name===name)",arg=title)
+
+    def wheel(focus,delta):
+        page.wait_for_function('!view.getAnimating() && !view.getInteracting()')
+        zoom=page.evaluate('view.getZoom()')
+        page.mouse.move(630,310)
+        page.mouse.wheel(0,delta)
+        page.wait_for_function('([z,dy])=>(view.getZoom()-z)*dy<0',arg=[zoom,delta])
+        page.wait_for_function('!view.getAnimating() && !view.getInteracting()')
+        assert page.evaluate('document.activeElement.id')==focus
+        assert page.evaluate("""() => {
+            const xy=map.getCoordinateFromPixel(map.getEventPixel({clientX:630,clientY:310}));
+            return $('position').textContent===xy.map(v=>v.toFixed(1)).join('  /  ')+' m';
+        }""")
+
+    page=browser.new_page(viewport={'width':1280,'height':720},locale='tr-TR')
+    errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.set_default_timeout(5000)
+    page.route('https://**/*',lambda r:r.abort())
+    page.goto(url)
+    wheel('layers',-120)
+    sample('A')
+    x,y=page.evaluate('map.getPixelFromCoordinate(source.getFeatures()[0].getGeometry().getCoordinates()[2])')
+    page.locator('#map').click(position={'x':x,'y':y})
+    page.wait_for_selector('#inspector:focus')
+    wheel('inspector',120)
+    assert page.is_visible('#inspector')
+    page.click('#library')
+    page.fill('#search','A')
+    zoom=page.evaluate('view.getZoom()')
+    page.hover('#search')
+    page.mouse.wheel(0,120)
+    page.wait_for_timeout(450)
+    assert page.evaluate('view.getZoom()')==zoom
+    wheel('search',-120)
+    assert page.input_value('#search')=='A'
+    page.keyboard.press('Escape')
+    assert page.is_visible('#archive') and not page.input_value('#search')
+    sample('B')
+    page.locator('#rows tr').nth(1).locator('button').first.click()
+    assert page.locator('#lineName').inner_text().startswith('B ·')
+    page.wait_for_function("""() => selected.getGeometry().getCoordinates().every(c=>{
+        const [x,y]=map.getPixelFromCoordinate(c);
+        return $('map').contains(document.elementFromPoint(x,y+$('map').getBoundingClientRect().top));
+    })""")
+    with page.expect_download() as d:
+        page.click('#saveGeo')
+    assert json.loads(d.value.path().read_text(encoding='utf8'))['properties']['name']=='B'
+    page.click('#archive .maximize')
+    page.click('#draw')
+    assert page.is_hidden('#archive')
+    page.mouse.click(404,285)
+    page.mouse.click(525,312)
+    page.click('#library')
+    assert page.is_hidden('#drawBar')
+    page.fill('#search','B')
+    page.keyboard.press('Escape')
+    page.keyboard.press('Escape')
+    assert page.is_hidden('#archive') and page.is_enabled('#finish') and page.is_visible('#drawBar')
+    page.click('#cancel')
+    assert not errors,errors
+    print('Wheel focus, records, inspector, drawing behind windows passed',flush=True)
+    page.close()
+
+def storage(browser,url):
+    ctx=browser.new_context(locale='en-US')
+    ctx.route('https://**/*',lambda r:r.abort())
+    a,b=ctx.new_page(),ctx.new_page()
+    errors=[]
+    for page in (a,b):
+        page.set_default_timeout(5000)
+        page.on('pageerror',lambda e:errors.append(str(e)))
+        page.goto(url)
+        page.click('#example')
+    a.fill('#name','A')
+    b.fill('#name','B')
+    a.click('#form .primary')
+    b.click('#form .primary')
+    for page in (a,b):
+        page.wait_for_function("document.querySelector('#count').textContent==='2'")
+    stored=a.evaluate('key=>JSON.parse(localStorage.getItem(key))',KEY)
+    assert sorted(r['name'] for r in stored)==['A','B']
+    b.click('#library')
+    b.locator('#rows tr').first.locator('button').nth(1).click()
+    previous=b.inner_text('#lineName')
+    a.click('#example')
+    a.click('#form .primary')
+    b.wait_for_function("document.querySelector('#count').textContent==='3'")
+    assert previous==b.inner_text('#lineName')
+    # A malformed row must not hide valid old work or be dropped on a later save.
+    a.evaluate('([k,rows])=>localStorage.setItem(k,JSON.stringify(rows))',[KEY,[stored[0],None]])
+    b.wait_for_function("document.querySelector('#count').textContent==='1'")
+    b.click('#example')
+    b.click('#form .primary')
+    b.wait_for_function('k=>JSON.parse(localStorage.getItem(k)).length===3',arg=KEY)
+    assert b.evaluate('key=>JSON.parse(localStorage.getItem(key))',KEY)[:2]==[stored[0],None]
+    # A broken file cannot be overwritten by a new line, which remains exportable.
+    a.evaluate("k=>localStorage.setItem(k,'broken')",KEY)
+    a.reload()
+    a.click('#example')
+    a.click('#form .primary')
+    a.wait_for_function("document.querySelector('#status').innerText.includes('tab only')")
+    assert a.evaluate('k=>localStorage.getItem(k)',KEY)=='broken'
+    a.click('#library')
+    with a.expect_download() as d:
+        a.click('#exportAll')
+    assert len(json.loads(d.value.path().read_text(encoding='utf8'))['features'])==1
+    assert not errors,errors
+    ctx.close()
+    print('Concurrent tabs, old records, corrupt storage and recovery export passed',flush=True)
+
+def pinch(browser,url):
+    page=browser.new_page(has_touch=True,viewport={'width':390,'height':844},locale='tr-TR')
+    page.set_default_timeout(5000)
+    page.route('https://**/*',lambda r:r.abort())
+    page.goto(url)
+    page.tap('#example')
+    page.tap('#form .primary')
+    page.tap('#library')
+    page.tap('#rows button:nth-child(2)')
+    assert page.is_visible('#inspector')
+    initial=page.evaluate('view.getZoom()')
+    session=page.context.new_cdp_session(page)
+
+    def fingers(event,span):
+        points=[dict(id=i,x=195+sign*span,y=228) for i,sign in enumerate((-1,1))] if span else []
+        session.send('Input.dispatchTouchEvent',dict(type=event,touchPoints=points))
+
+    fingers('touchStart',40)
+    for span in range(44,100,6):
+        fingers('touchMove',span)
+    fingers('touchEnd',0)
+    page.wait_for_function('z=>view.getZoom()>z+0.5',arg=initial)
+    assert page.is_visible('#inspector') and page.locator('#coords tr').count()==5
+    page.close()
+    print('Pinch to zoom with selected line passed',flush=True)
+
 def delayed_engine(browser,url):
     page=browser.new_page(locale='tr-TR')
     page.set_default_timeout(6000)
@@ -189,6 +334,9 @@ if __name__=='__main__':
     with server() as url, sync_playwright() as p:
         browser=p.chromium.launch(channel='chrome')
         first_pan(browser,url)
+        interactions(browser,url)
+        storage(browser,url)
+        pinch(browser,url)
         delayed_engine(browser,url)
         for case in [('tr-TR',1280,720),('en-US',1024,768),('tr-TR',375,812),('en-US',320,640)]:
             check(browser,url,*case)

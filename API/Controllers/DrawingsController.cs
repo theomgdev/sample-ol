@@ -1,289 +1,96 @@
 using Microsoft.AspNetCore.Mvc;
 using Newtonsoft.Json;
-using System.Linq;
 
 namespace API.Controllers;
-
-/*
-../Json klasörünün içindeki Drawings.json dosyasındaki verileri çekmek, güncellemek, silmek ve oluşturmak için kullanılan controller.
-*/
 
 [ApiController]
 [Route("[controller]")]
 public class DrawingsController : ControllerBase
 {
-    private readonly ILogger<DrawingsController> _logger;
+    // All controller instances in this API process share the same JSON file.
+    // Keep each read / modify / replace operation inside one critical section.
+    private static readonly object FileGate = new();
+    private static readonly string FilePath = Path.Combine("Json", "Drawings.json");
 
-    // Constructor
-    public DrawingsController(ILogger<DrawingsController> logger)
+    private static List<Drawing> ReadDrawings()
     {
-        _logger = logger;
+        if (!System.IO.File.Exists(FilePath))
+        {
+            var empty = new List<Drawing>();
+            WriteDrawings(empty);
+            return empty;
+        }
+
+        // Never replace an unreadable file with a new empty list.
+        return JsonConvert.DeserializeObject<List<Drawing>>(System.IO.File.ReadAllText(FilePath))
+            ?? throw new InvalidDataException("The drawing file must contain an array.");
     }
 
-    // GET: drawings/getall
+    private static void WriteDrawings(List<Drawing> drawings)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+        var temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            System.IO.File.WriteAllText(temporary, JsonConvert.SerializeObject(drawings));
+            System.IO.File.Move(temporary, FilePath, overwrite: true);
+        }
+        finally
+        {
+            System.IO.File.Delete(temporary);
+        }
+    }
+
     [HttpGet("getall")]
     public IActionResult GetAll()
     {
-        // Dosyadaki verileri çekmek için oluşturulan değişken
-        string jsonData = string.Empty;
-
-        // Dosya yolu
-        string filePath = "Json/Drawings.json";
-
-        // Dosya mevcut mu?
-        if (System.IO.File.Exists(filePath))
-        {
-            // Dosyayı oku
-            jsonData = System.IO.File.ReadAllText(filePath);
-        }
-        else
-        {
-            // Dosya yoksa oluştur
-            System.IO.File.Create(filePath);
-
-            // Dosya içine [] yaz
-            System.IO.File.WriteAllText(filePath, "[]");
-
-            // Dosyayı oku
-            jsonData = System.IO.File.ReadAllText(filePath);
-        }
-
-        // Okunan veriyi JSON formatından C# nesnesine çevir
-        var drawings = JsonConvert.DeserializeObject<List<Drawing>>(jsonData);
-
-        // Çizimlerin listesini döndür
-        return Ok(drawings);
+        lock (FileGate) return Ok(ReadDrawings());
     }
 
-    // GET: drawings/getbyid/5
     [HttpGet("getbyid/{id}")]
     public IActionResult GetById(int id)
     {
-        // Dosyadaki verileri çekmek için oluşturulan değişken
-        string jsonData = string.Empty;
-
-        // Dosya yolu
-        string filePath = "Json/Drawings.json";
-
-        // Dosya mevcut mu?
-        if (System.IO.File.Exists(filePath))
-        {
-            // Dosyayı oku
-            jsonData = System.IO.File.ReadAllText(filePath);
-        }
-        else
-        {
-            // Dosya yoksa oluştur
-            System.IO.File.Create(filePath);
-
-            // Dosya içine [] yaz
-            System.IO.File.WriteAllText(filePath, "[]");
-
-            // Dosyayı oku
-            jsonData = System.IO.File.ReadAllText(filePath);
-        }
-
-        // Okunan veriyi JSON formatından C# nesnesine çevir
-        var drawings = JsonConvert.DeserializeObject<List<Drawing>>(jsonData);
-
-        if (drawings != null && drawings.Any())// Eğer çizimler boş değilse
-        {
-            // Çizimleri filtrele
-            var filteredDrawings = drawings.Where(d => d.Id == id).ToList();
-
-            // Filtrelenmiş çizimlerin listesini döndür
-            return Ok(filteredDrawings);
-        }
-        else
-        {
-            // Çizimler boşsa boş liste döndür
-            return Ok(new List<Drawing>());
-        }
+        // Existing clients expect a collection, including for an unknown ID.
+        lock (FileGate) return Ok(ReadDrawings().Where(d => d.Id == id).ToList());
     }
 
-    // POST: drawings/create
     [HttpPost("create")]
     public IActionResult Create(Drawing drawing)
     {
-        if(drawing == null)// Eğer çizim boşsa
+        if (drawing == null) return BadRequest();
+        lock (FileGate)
         {
-            // Hata döndür
-            return BadRequest();
+            var drawings = ReadDrawings();
+            drawing.Id = checked(drawings.Select(d => d.Id).DefaultIfEmpty(0).Max() + 1);
+            drawings.Add(drawing);
+            WriteDrawings(drawings);
+            return Ok(drawing);
         }
-        
-        // Dosyadaki verileri çekmek için oluşturulan değişken
-        string jsonData = string.Empty;
-
-        // Dosya yolu
-        string filePath = "Json/Drawings.json";
-
-        // Dosya mevcut mu?
-        if (System.IO.File.Exists(filePath))
-        {
-            // Dosyayı oku
-            jsonData = System.IO.File.ReadAllText(filePath);
-        }
-        else
-        {
-            // Dosya yoksa oluştur
-            System.IO.File.Create(filePath);
-
-            // Dosya içine [] yaz
-            System.IO.File.WriteAllText(filePath, "[]");
-
-            // Dosyayı oku
-            jsonData = System.IO.File.ReadAllText(filePath);
-        }
-
-        // Okunan veriyi JSON formatından C# nesnesine çevir
-        var drawings = JsonConvert.DeserializeObject<List<Drawing>>(jsonData);
-
-        var ids = new List<int>();
-
-        if (drawings != null && drawings.Any())// Eğer çizimler boş değilse
-        {
-            // Çizimlerin ID'lerini çek
-            ids = drawings.Select(d => d.Id).ToList();
-        }
-        else
-        {
-            // Boş bir drawing listesi oluştur
-            drawings = new List<Drawing>();
-        }
-
-        var maxId = 0;
-
-        // ID'lerin maksimum değerini çek
-        if (ids != null && ids.Any())// Eğer ID'ler boş değilse
-        {
-            maxId = ids.Max();
-        }
-
-        // Çizime ID ata
-        drawing.Id = maxId + 1;
-
-        // Çizimleri güncelle
-        drawings.Add(drawing);
-
-        // Çizimleri JSON formatına çevir
-        jsonData = JsonConvert.SerializeObject(drawings);
-
-        // Çizimleri dosyaya yaz
-        System.IO.File.WriteAllText(filePath, jsonData);
-
-        // Çizimi döndür
-        return Ok(drawing);
     }
 
-    // PUT: drawings/update
     [HttpPut("update")]
     public IActionResult Update(Drawing drawing)
     {
-        // Dosyadaki verileri çekmek için oluşturulan değişken
-        string jsonData = string.Empty;
-
-        // Dosya yolu
-        string filePath = "Json/Drawings.json";
-
-        // Dosya mevcut mu?
-        if (System.IO.File.Exists(filePath))
+        if (drawing == null) return BadRequest();
+        lock (FileGate)
         {
-            // Dosyayı oku
-            jsonData = System.IO.File.ReadAllText(filePath);
+            var drawings = ReadDrawings();
+            var index = drawings.FindIndex(d => d.Id == drawing.Id);
+            if (index < 0) return BadRequest();
+            drawings[index] = drawing;
+            WriteDrawings(drawings);
+            return Ok(drawing);
         }
-        else
-        {
-            // Dosya yoksa oluştur
-            System.IO.File.Create(filePath);
-
-            // Dosya içine [] yaz
-            System.IO.File.WriteAllText(filePath, "[]");
-
-            // Dosyayı oku
-            jsonData = System.IO.File.ReadAllText(filePath);
-        }
-
-        // Okunan veriyi JSON formatından C# nesnesine çevir
-        var drawings = JsonConvert.DeserializeObject<List<Drawing>>(jsonData);
-
-        if (drawings != null && drawings.Any())// Eğer çizimler boş değilse
-        {
-            // Çizimleri güncelle
-            drawings = drawings.Select(d => d.Id == drawing.Id ? drawing : d).ToList();
-        }
-        else
-        {
-            // Çizimler boşsa bad request döndür
-            return BadRequest();
-        }
-
-        // Çizimleri JSON formatına çevir
-        jsonData = JsonConvert.SerializeObject(drawings);
-
-        // Çizimleri dosyaya yaz
-        System.IO.File.WriteAllText(filePath, jsonData);
-
-        // İşlem yapılıp yapılmadığını kontrol et
-        var updatedDrawing = drawings.FirstOrDefault(d => d.Id == drawing.Id);
-        if (updatedDrawing == null)
-        {
-            // İşlem başarısız olduysa
-            return BadRequest();
-        }
-
-        // Çizimi döndür
-        return Ok(drawing);
     }
 
-    // DELETE: drawings/delete/5
     [HttpDelete("delete/{id}")]
     public IActionResult Delete(int id)
     {
-        // Dosyadaki verileri çekmek için oluşturulan değişken
-        string jsonData = string.Empty;
-
-        // Dosya yolu
-        string filePath = "Json/Drawings.json";
-
-        // Dosya mevcut mu?
-        if (System.IO.File.Exists(filePath))
+        lock (FileGate)
         {
-            // Dosyayı oku
-            jsonData = System.IO.File.ReadAllText(filePath);
-        }
-        else
-        {
-            // Dosya yoksa oluştur
-            System.IO.File.Create(filePath);
-
-            // Dosya içine [] yaz
-            System.IO.File.WriteAllText(filePath, "[]");
-
-            // Dosyayı oku
-            jsonData = System.IO.File.ReadAllText(filePath);
-        }
-
-        // Okunan veriyi JSON formatından C# nesnesine çevir
-        var drawings = JsonConvert.DeserializeObject<List<Drawing>>(jsonData);
-
-        if (drawings != null && drawings.Any())// Eğer çizimler boş değilse
-        {
-            // Çizimleri filtrele
-            drawings = drawings.Where(d => d.Id != id).ToList();
-        }
-        else
-        {
-            // Çizimler boşsa OK döndür
+            var drawings = ReadDrawings();
+            if (drawings.RemoveAll(d => d.Id == id) > 0) WriteDrawings(drawings);
             return Ok();
         }
-
-        // Çizimleri JSON formatına çevir
-        jsonData = JsonConvert.SerializeObject(drawings);
-
-        // Çizimleri dosyaya yaz
-        System.IO.File.WriteAllText(filePath, jsonData);
-
-        // OK döndür
-        return Ok();
     }
 }

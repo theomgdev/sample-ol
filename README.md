@@ -34,9 +34,15 @@ Kayıtlarda ad veya numaraya göre arama yapın. Sütun başlıkları sıralamay
 
 OpenLayers 10.6.1 dosyaları ve lisansı `lib/ol` dizininde bulunur. Harita altlığı OpenStreetMap üzerinden yüklenir. İsteğe bağlı kayıt sunucusu yapılandırılmadığında çizgiler o tarayıcıda tutulur.
 
-## Arayüz testi
+Çizgi seçiliyken veya bir alana yazarken imleci haritanın üzerine getirip tekerlekle yakınlaşabilirsiniz. Haritada göster komutu açık pencerelerin kaplamadığı alana sığdırır. Yer yetmezse küçülen pencereleri görev çubuğundan geri açabilirsiniz.
+
+Aynı tarayıcıdaki sekmeler kayıtları paylaşır. Web Locks destekli güvenli bağlantılarda eşzamanlı eklemeler sırayla yazılır. Kayıt alanı okunamazsa yeni çizgiler yalnızca o sekmede kalabilir. Sekmeyi kapatmadan önce GeoJSON olarak dışa aktarın.
+
+## Testler
 
 Python, Playwright ve Chrome kuruluysa `python Tests/workspace.py` komutunu çalıştırın. Testler yerel HTTP sunucusu ile geçici tarayıcı profillerini kullanır ve harici istekleri engeller.
+
+İsteğe bağlı sunucu için .NET 7 SDK ile `python Tests/api.py` komutunu çalıştırın. Test, API kaynaklarını geçici bir klasöre kopyalar ve yerel bir sunucuda boş klasörden başlatmayı, eşzamanlı eklemeyi, okumayı, güncellemeyi ve silmeyi sınar. JSON dosyasına yazma kilidi aynı sunucu sürecindeki istekleri kapsar.
 
 ## API
 

@@ -18,13 +18,10 @@ const lines = new ol.layer.Vector({source,style:f=>f===pending?styles.draft:f===
 const view = new ol.View({center:ol.proj.fromLonLat([34.8,39.1]),zoom:6,enableRotation:false});
 const map = new ol.Map({
     target:'map',layers:[basemap,lines],view,
+    // A full-screen workspace has no surrounding page to scroll. Keep keyboard
+    // focus in the active form while navigating the exposed part of the map.
+    interactions:ol.interaction.defaults.defaults({onFocusOnly:false}),
     controls:[new ol.control.ScaleLine(),new ol.control.Attribution({collapsible:false})]
-});
-// DragPan checks focus on pointerdown, before the browser's default mousedown focus.
-map.on('pointerdown',({originalEvent})=>{
-    if (originalEvent.isPrimary && originalEvent.button===0) {
-        map.getTargetElement().focus({preventScroll:true});
-    }
 });
 const draw = new ol.interaction.Draw({
     type:'LineString',wrapX:false,stopClick:true,
@@ -52,9 +49,10 @@ function reveal() {
 }
 function fit(extent) {
     reveal();
-    view.fit(extent,{padding:[48,68,54,48],maxZoom:16});
+    view.fit(extent,{padding:desk.fitPadding(),maxZoom:16});
 }
 function home() {
+    desk.revealMap();
     view.setCenter(ol.proj.fromLonLat([34.8,39.1]));
     view.setZoom(6);
 }
@@ -71,17 +69,33 @@ $('opacity').oninput=e=>{
 };
 $('helpBtn').onclick=()=>desk.toggle('help');
 function readout(coordinate) {
-    $('position').textContent=coordinate.map(v=>v.toFixed(1)).join('  /  ')+' m';
-    $('zoom').textContent='Z '+view.getZoom().toFixed(1);
+    const position=coordinate.map(v=>v.toFixed(1)).join('  /  ')+' m';
+    const zoom='Z '+view.getZoom().toFixed(1);
+    if ($('position').textContent!==position) $('position').textContent=position;
+    if ($('zoom').textContent!==zoom) $('zoom').textContent=zoom;
 }
-map.on('pointermove',evt=>readout(evt.coordinate));
-view.on('change:resolution',()=>readout(view.getCenter()));
+let cursorPixel=null;
+map.on('pointermove',evt=>{
+    cursorPixel=evt.pixel;
+    readout(evt.coordinate);
+});
+$('map').addEventListener('wheel',e=>{ cursorPixel=map.getEventPixel(e); },{passive:true});
+$('map').addEventListener('pointerleave',()=>{ cursorPixel=null; });
+// The screen-to-map transform changes after the view's resolution event.
+map.on('postrender',()=>{
+    const xy=cursorPixel && map.getCoordinateFromPixel(cursorPixel);
+    readout(xy || view.getCenter());
+});
 readout(view.getCenter());
 
-let sketch=null;
+let sketch=null,measuredPoints=-1;
 function measure() {
+    // OpenLayers keeps a moving preview vertex at the end of the sketch.
+    const geom=sketch?.getGeometry();
+    const n=geom ? geom.getFlatCoordinates().length/geom.getStride()-1 : 0;
+    if (n===measuredPoints) return;
+    measuredPoints=n;
     const points=sketch ? geometry(sketch).slice(0,-1) : [];
-    const n=points.length;
     $('measure').textContent=n+' '+t(n===1?'point':'points','nokta')+' · '+(n>1?distance(new ol.Feature(new ol.geom.LineString(points))):'0 m');
     $('finish').disabled=n<2;
     $('undo').disabled=!n;
@@ -97,7 +111,7 @@ function mode(on) {
     $('example').disabled=on;
     $('startHere').classList.remove('open');
     if (on) {
-        if (compact.matches) desk.hideAll();
+        desk.revealMap();
         reveal();
         $('map').focus({preventScroll:true});
     }
@@ -151,6 +165,7 @@ map.on('singleclick',e=>{
     const f=map.forEachFeatureAtPixel(e.pixel,feature=>feature,{hitTolerance:6});
     if (f && f===pending) desk.open('editor');
     else if (f) inspect(f);
+    else if (selected) selectLine(null);
 });
 function edit(f,title='') {
     mode(false);
@@ -184,9 +199,76 @@ const serialize = f => ({
     name:f.get('name'),number:f.get('number'),
     coordinates:geometry(f).map(([x,y])=>({x,y}))
 });
-let loaded=false,storageOK=true;
+// The local store is an array shared by all tabs. Only append new records to
+// the latest value, never rewrite it from one tab's (possibly stale) map.
+let storageOK=true, skipped=0;
+const unsaved=new Set();
+const persisted=new Map();
+function featureFromRecord(r) {
+    const id=typeof r?.number==='string' && r.number.trim() ? Number(r.number) : r?.number;
+    if (!r || typeof r.name!=='string' || !Number.isFinite(id) ||
+        !Array.isArray(r.coordinates) || r.coordinates.length<2 ||
+        !r.coordinates.every(c=>c && Number.isFinite(c.x) && Number.isFinite(c.y))) return null;
+    return new ol.Feature({name:r.name,number:id,
+        geometry:new ol.geom.LineString(r.coordinates.map(c=>[c.x,c.y]))});
+}
+function readLocal() {
+    const raw=localStorage.getItem(key);
+    const data=raw===null?[]:JSON.parse(raw);
+    if (!Array.isArray(data)) throw Error('Unexpected record format');
+    return data;
+}
+function reconcile(data) {
+    const keep=new Set();
+    const added=[];
+    skipped=0;
+    data.forEach((r,index)=>{
+        // Retain feature identity for open inspectors, including duplicate lines.
+        const signature=index+':'+JSON.stringify(r);
+        let f=persisted.get(signature);
+        if (!f) {
+            f=featureFromRecord(r);
+            if (!f) { skipped++; return; }
+            persisted.set(signature,f);
+            added.push(f);
+        }
+        keep.add(signature);
+    });
+    for (const [signature,f] of persisted) {
+        if (!keep.has(signature)) {
+            if (selected===f) selectLine(null);
+            source.removeFeature(f);
+            persisted.delete(signature);
+        }
+    }
+    source.addFeatures(added);
+    storageOK=true;
+    storageLabel();
+    list();
+}
+function appendLocal() {
+    const data=readLocal();
+    const batch=[...unsaved];
+    const start=data.length;
+    data.push(...batch.map(serialize));
+    localStorage.setItem(key,JSON.stringify(data));
+    batch.forEach((f,i)=>{
+        persisted.set((start+i)+':'+JSON.stringify(data[start+i]),f);
+        unsaved.delete(f);
+    });
+    reconcile(data);
+}
+function refreshLocal() {
+    try { reconcile(readLocal()); }
+    catch { unavailable(); }
+}
+if (!baseApiUrl) window.addEventListener('storage',e=>{
+    if (e.key===key || e.key===null) refreshLocal();
+});
 function storageLabel() {
-    $('storage').textContent=!storageOK?t('Export unsaved data','Kaydedilmeyen veriyi dışa aktar'):
+    $('storage').textContent=unsaved.size?t('Unsaved · export','Kaydedilmedi · dışa aktar'):
+        !storageOK?t('Storage unavailable','Kayıt alanı okunamadı'):
+        skipped?skipped+t(' unreadable',' okunamayan kayıt'):
         baseApiUrl?t('Server storage','Sunucu kaydı'):t('Browser storage','Tarayıcı kaydı');
     $('storageInfo').textContent=baseApiUrl?t('Lines use the configured server.','Çizgiler ayarlanan sunucuya kaydedilir.'):
         t('Lines are saved in this browser. Export GeoJSON to keep a separate copy.','Çizgiler bu tarayıcıya kaydedilir. Yedek için GeoJSON olarak dışa aktar.');
@@ -199,19 +281,23 @@ $('form').onsubmit=async e=>{
     pending=null;
     lines.changed();
     desk.minimize($('editor'),true);
+    $('search').value='';
+    unsaved.add(f);
     list();
+    storageLabel();
     try {
         if (baseApiUrl) {
+            // Keep a late initial GET from returning this newly created line twice.
+            await initialLoad;
             const response=await fetch(baseApiUrl+'create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(serialize(f))});
             if (!response.ok) throw Error();
-        } else {
-            if (!loaded) throw Error();
-            localStorage.setItem(key,JSON.stringify(records().map(serialize)));
-            storageOK=true;
-        }
+            unsaved.delete(f);
+            list();
+        } else if (navigator.locks) {
+            await navigator.locks.request(key,()=>{ if (unsaved.size) appendLocal(); });
+        } else appendLocal();
         notify(t('Saved','Kaydedildi')+' · '+distance(f));
     } catch {
-        storageOK=false;
         notify(t('Kept in this tab only. Export GeoJSON before leaving.','Yalnızca bu sekmede tutuluyor. Çıkmadan önce GeoJSON olarak indir.'));
     }
     storageLabel();
@@ -248,35 +334,42 @@ function list() {
     $('exportAll').onclick=()=>download(found);
     for (const f of found) {
         const row=$('rows').insertRow();
+        row.lineFeature=f;
+        if (unsaved.has(f)) row.title=t('Not stored yet','Henüz kaydedilmedi');
         row.classList.toggle('selected',selected===f);
         for (const text of [f.get('number'),f.get('name'),distance(f)]) row.insertCell().textContent=text;
         row.insertCell().append(
             button('fit',t('Show on map','Haritada göster'),()=>{
-                selected=f;
-                lines.changed();
+                selectLine(f);
                 fit(f.getGeometry().getExtent());
-                list();
-                if (compact.matches) desk.hideAll();
             }),
             button('point',t('Inspect coordinates','Koordinatları incele'),()=>inspect(f)),
             button('download',t('Export GeoJSON','GeoJSON indir'),()=>download([f],true))
         );
     }
 }
-function inspect(f) {
+function selectLine(f) {
     selected=f;
     lines.changed();
-    list();
+    for (const row of $('rows').rows) row.classList.toggle('selected',row.lineFeature===f);
     renderCoordinates();
+}
+function inspect(f) {
+    selectLine(f);
     desk.open('inspector');
 }
 function renderCoordinates() {
-    if (!selected) return;
+    $('coords').replaceChildren();
+    if (!selected) {
+        $('lineName').textContent='';
+        desk.minimize($('inspector'),true);
+        return;
+    }
     const geographic=$('crs').value==='EPSG:4326';
     $('x').textContent=geographic?t('Longitude','Boylam'):'X (m)';
     $('y').textContent=geographic?t('Latitude','Enlem'):'Y (m)';
     $('lineName').textContent=selected.get('name')+' · '+distance(selected);
-    $('coords').replaceChildren();
+    $('coords').closest('.table').scrollTop=0;
     geometry(selected).forEach((xy,i)=>{
         const row=$('coords').insertRow();
         row.insertCell().textContent=i+1;
@@ -302,6 +395,7 @@ $('lang').onclick=()=>{
     if (pending) $('length').textContent=description(pending);
     notify('');
     list();
+    measuredPoints=-1;
     measure();
     renderCoordinates();
     storageLabel();
@@ -310,6 +404,12 @@ document.addEventListener('keydown',e=>{
     if (e.altKey || e.isComposing || e.repeat) return;
     if (e.key==='Escape') {
         if ($('startHere').classList.contains('open')) $('startHere').classList.remove('open');
+        else if (e.target===$('search') && $('search').value) {
+            e.preventDefault();
+            $('search').value='';
+            list();
+        }
+        else if (e.target.closest('.window')) desk.minimize(e.target.closest('.window'));
         else if (draw.getActive()) mode(false);
         else if (desk.active()) desk.minimize(desk.active());
         return;
@@ -325,23 +425,24 @@ document.addEventListener('keydown',e=>{
     if (k==='r') $('library').click();
     if (k==='enter' && draw.getActive() && !e.target.closest('button,a')) $('finish').click();
 });
-async function load() {
-    try {
-        const data=baseApiUrl ? await (await fetch(baseApiUrl+'getall')).json() : JSON.parse(localStorage.getItem(key)||'[]');
-        const features=data.map(r=>{
-            if (!Array.isArray(r.coordinates) || r.coordinates.length<2 || !r.coordinates.every(c=>Number.isFinite(c.x)&&Number.isFinite(c.y))) throw Error();
-            return new ol.Feature({name:r.name,number:r.number,geometry:new ol.geom.LineString(r.coordinates.map(c=>[c.x,c.y]))});
-        });
-        source.addFeatures(features);
-        loaded=true;
-    } catch {
-        storageOK=false;
-        notify(t('Saved lines unavailable. You can still draw and export.','Kayıtlara erişilemedi. Çizim yapabilir ve dışa aktarabilirsin.'));
-    }
+function unavailable() {
+    storageOK=false;
+    notify(t('Saved lines unavailable. You can still draw and export.','Kayıtlara erişilemedi. Çizim yapabilir ve dışa aktarabilirsin.'));
     storageLabel();
     list();
 }
-load();
+async function load() {
+    if (!baseApiUrl) return refreshLocal();
+    try {
+        const response=await fetch(baseApiUrl+'getall');
+        if (!response.ok) throw Error();
+        const data=await response.json();
+        if (!Array.isArray(data)) throw Error();
+        reconcile(data);
+    } catch { unavailable(); }
+}
+
+const initialLoad=load();
 for (const area of document.querySelectorAll('body > [inert]')) area.inert=false;
 $('boot').remove();
 if (!compact.matches && innerHeight>=480) desk.open('layers');
