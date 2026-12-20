@@ -2,13 +2,13 @@
 
 Bu proje BaşarSoft için Cahit Karahan'ın katkılarıyla geliştirilmiştir.
 
-Bu proje, harita üzerinde çizim yapma, kaydetme, sorgulama ve gösterme işlevlerini gerçekleştiren basit bir web uygulamasıdır. Uygulama, openlayers, jspanel ve datatables gibi kütüphane ve servisleri kullanmaktadır. Backend için Asp.Net Web Api kullanılmaktadır.
+Bu proje, harita üzerinde çizim yapma, kaydetme, sorgulama ve gösterme işlevlerini gerçekleştiren basit bir web uygulamasıdır. OpenLayers ile çalışır. Varsayılan kayıt alanı tarayıcıdır. ASP.NET Web API isteğe bağlıdır.
 
 [TIKLA VE ŞİMDİ DENE](https://theomgdev.github.io/sample-ol)
 
 ## Kurulum
 
-Bu projeyi çalıştırmak için aşağıdaki adımları izleyin:
+Yerel kayıt için siteyi HTTP üzerinden sunmanız yeterli. Kendi API’nizi bağlamak için şu adımları izleyin.
 
 1. Bu repoyu klonlayın ya da indirin. Eğer localde çalışacaksanız bilgisayarınızda **.Net 7 SDK** yüklü olmalıdır. Yüklemek için [buraya](https://dotnet.microsoft.com/download/dotnet/7.0) tıklayın.
 2. Proje klasörüne girin.
@@ -18,12 +18,7 @@ Bu projeyi çalıştırmak için aşağıdaki adımları izleyin:
 
 ## Kullanım
 
-Uygulama, harita üzerinde iki buton içeren bir menü ile başlar. Bu butonlar şunlardır:
-
-- Add Drawing: Bu butona tıklandığında, harita üzerinde istenilen yere polyline çizilebilir. Çizmek için, haritada bir noktaya tıklayın ve sürükleyerek başka bir noktaya gidin. Bu şekilde çizginizi uzatabilirsiniz. Çizginizin şeklini değiştirmek için, haritada başka noktalara tıklayabilirsiniz. Çiziminizi bitirmek için, çift tıklayın ya da son noktaya tekrar tıklayın. Çiziminizi bitirdiğinizde, bir modal-popup açılır. Bu popup'ta sizden isim (string) ve numara (integer) girmeniz istenir. Bu bilgileri girdikten sonra, Kaydet butonuna basın. Böylece, çiziminizin tüm koordinatları ve girdiğiniz isim ve numara bilgileri bir api üzerinden bir txt ya da json dosyasına yazılır. Popup'ta Başarılı mesajı görürseniz, çiziminizin kaydedildiğini anlayabilirsiniz.
-- Query Drawing: Bu butona tıklandığında, yine bir modal-popup açılır. Bu popup'ta txt-json dosyası üzerinde tutulan veriler (isim, numara ve koordinatlar) çekilerek bir datatable üzerinde gösterilir. Bu tabloda, kaydettiğiniz çizimlerin bilgilerini görebilirsiniz.
-
-Uygulama açıldığında, daha önceden eklenmiş çizimler harita üzerinde gösterilir.
+Draw a line ile çizimi başlatın. Haritaya en az iki nokta ekleyin ve Finish ile çizgiyi tamamlayın. Ad ve numara verip kaydedin. Saved lines bölümünde çizgileri arayabilir, haritada görebilir, koordinatlarını inceleyebilir ve GeoJSON olarak indirebilirsiniz. Harita altlığı OpenStreetMap üzerinden yüklenir.
 
 ## API
 

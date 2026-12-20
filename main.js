@@ -1,247 +1,123 @@
-let map, draw, source, layer, baseApiUrl;
-
-baseApiUrl = 'https://sampleol.azurewebsites.net/drawings/'; // webapi'nin temel url'ini belirle
-
-//toastr
-toastr.options = {
-    "positionClass": "toast-bottom-right",
-    "timeOut": "3000",
-    "extendedTimeOut": "1000",
-    "hideDuration": "1000",
-    "showDuration": "1000",
-    "progressBar": true,
-    "closeButton": true,
-    "newestOnTop": true
+'use strict';
+// Set this to your own ASP.NET drawings endpoint (including the trailing slash) for server storage.
+const baseApiUrl = '';
+const key = 'ck:sample-ol:lines:v1';
+const $ = id => document.getElementById(id);
+const statusText = text => { $('status').textContent = text; };
+const source = new ol.source.Vector({wrapX:false});
+const ink = new ol.style.Style({stroke:new ol.style.Stroke({color:'#191916',width:7})});
+const line = new ol.style.Style({stroke:new ol.style.Stroke({color:'#ff4a12',width:4})});
+const map = new ol.Map({
+    target:'map',
+    layers:[new ol.layer.Tile({source:new ol.source.OSM()}), new ol.layer.Vector({source,style:[ink,line]})],
+    view:new ol.View({center:ol.proj.fromLonLat([34.8,39.1]),zoom:6})
+});
+const draw = new ol.interaction.Draw({type:'LineString',wrapX:false});
+map.addInteraction(draw);
+const distance = f => (ol.sphere.getLength(f.getGeometry())/1000).toFixed(2)+' km';
+let pending;
+const fit = f => map.getView().fit(f.getGeometry(),{padding:[45,45,45,45],maxZoom:15});
+function mode(drawing) {
+    draw.setActive(drawing);
+    $('map').classList.toggle('drawing',drawing);
+    for (const id of ['draw','example']) $(id).hidden = drawing;
+    for (const id of ['finish','cancel','undo']) $(id).hidden = !drawing;
+    $('guide').textContent = drawing ? 'Tap at least two points. Choose Finish or double-click the last point.' :
+        'Choose Draw, then tap points on the map. Finish the line to measure it.';
+    statusText('');
 }
-
-// Map'in oluşturulması
-initializeMap = () => {
-    // Vektör veri kaynağının oluşturulması
-    source = new ol.source.Vector({ wrapX: false });
-
-    // Vektör veri katmanının oluşturulması
-    layer = new ol.layer.Vector({
-        source: source,
-    });
-
-    // Map'in oluşturulması
-    map = new ol.Map({
-        target: 'map',
-        layers: [
-            new ol.layer.Tile({
-                source: new ol.source.OSM()
-            }),
-            layer
-        ],
-        view: new ol.View({
-            center: [3875337.272593909, 4673762.797695817], // Türkiye'nin koordinatları
-            zoom: 7 // Türkiye'yi gösterecek yakınlaştırma seviyesi
-        })
-    });
-
-    // webapi'den verileri çek
-    loadDrawings();
+mode(false);
+$('draw').onclick = () => mode(true);
+$('undo').onclick = () => draw.removeLastPoint();
+$('cancel').onclick = () => mode(false);
+$('finish').onclick = () => {
+    if (!draw.finishDrawing()) statusText('Place two points on the map first.');
+};
+function edit(feature, title='') {
+    mode(false);
+    if (!feature.getGeometry().getLength()) {
+        statusText('Choose two different points.');
+        return;
+    }
+    pending = feature;
+    source.addFeature(feature);
+    $('name').value = title;
+    $('number').value = source.getFeatures().length;
+    $('length').textContent = distance(feature)+' · '+feature.getGeometry().getCoordinates().length+' points';
+    $('editor').showModal();
 }
-
-addInteraction = () => {
-    // çizim işlemini başlat
-    draw = new ol.interaction.Draw({
-        source: source,
-        type: "LineString"
-    });
-
-    // haritaya çizim işlemini ekle
-    map.addInteraction(draw);
-
-    // yeni bir çizim tamamlandığında...
-    draw.on("drawend",
-        (event) => {
-
-            // çizginin koordinatlarını kullanıcıya göster
-            console.log(event.feature.getGeometry().getCoordinates());
-
-            // çizim işlemini sonlandır
-            draw.setActive(false);
-
-            // modal-popup aç
-            openModal(event.feature); // parametre olarak sadece koordinatlar değil, bütün feature'ı gönder
-        });
+draw.on('drawend', event => edit(event.feature));
+$('example').onclick = () => {
+    const points = [[32.86,39.93],[33.54,39.84],[34.72,39.82],[35.49,38.73],[34.71,38.62]];
+    const feature = new ol.Feature(new ol.geom.LineString(points.map(p=>ol.proj.fromLonLat(p))));
+    fit(feature);
+    edit(feature,'Ankara to Cappadocia');
+};
+$('discard').onclick = () => $('editor').close();
+$('editor').onclose = () => {
+    if (pending) source.removeFeature(pending);
+    pending = null;
+};
+const serialize = f => ({
+    name:f.get('name'),number:f.get('number'),
+    coordinates:f.getGeometry().getCoordinates().map(([x,y])=>({x,y}))
+});
+function updateCount() { $('count').textContent = source.getFeatures().length; }
+$('form').onsubmit = async event => {
+    event.preventDefault();
+    const f = pending;
+    f.setProperties({name:$('name').value.trim(),number:Number($('number').value)});
+    pending = null;
+    $('editor').close();
+    updateCount();
+    try {
+        if (baseApiUrl) {
+            const response = await fetch(baseApiUrl+'create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(serialize(f))});
+            if (!response.ok) throw Error();
+        } else localStorage.setItem(key,JSON.stringify(source.getFeatures().map(serialize)));
+        statusText('Saved · '+distance(f));
+    } catch {
+        statusText('Kept in this tab only. Export GeoJSON before leaving.');
+    }
+};
+function exportLine(f) {
+    const json = new ol.format.GeoJSON().writeFeature(f,{featureProjection:map.getView().getProjection()});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json],{type:'application/geo+json'}));
+    a.download = 'route-'+f.get('number')+'.geojson';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
-
-addDrawing = () => {
-    // çizim işlemini başlat
-    draw.setActive(true);
+function list() {
+    const query = $('search').value.trim().toLowerCase();
+    $('rows').replaceChildren();
+    for (const f of source.getFeatures()) {
+        const title = '#'+f.get('number')+' · '+f.get('name');
+        if (!title.toLowerCase().includes(query)) continue;
+        const article = document.createElement('article');
+        article.innerHTML = '<strong></strong><p></p><button>Show on map</button><button>Export GeoJSON</button><details><summary>Coordinates · EPSG:3857</summary><pre></pre></details>';
+        article.querySelector('strong').textContent = title;
+        article.querySelector('p').textContent = distance(f);
+        article.querySelector('pre').textContent = f.getGeometry().getCoordinates().join('\n');
+        const [show,download] = article.querySelectorAll('button');
+        show.onclick = () => { fit(f); $('archive').close(); };
+        download.onclick = () => exportLine(f);
+        $('rows').append(article);
+    }
+    if (!$('rows').childElementCount) $('rows').textContent = query ? 'No matching lines.' : 'Draw a line or try the sample to get started.';
 }
-
-openModal = (feature) => { // parametre olarak sadece koordinatlar değil, bütün feature'ı al
-    // modal-popup aç
-    jsPanel.create({
-        headerTitle: 'Create Polyline',
-        contentSize: '400 250', // boyutu arttır
-        position: 'center-top 0 50', // konumu ayarla
-        resizeit: {
-            disable: true// boyutu değiştirilemez yap
-        },
-        // kapatma ve tam ekran butonlarını gizle
-        headerControls: {
-            close: 'remove',
-            maximize: 'remove',
-        },
-        content: `
-            <form id="drawing-form">
-                <label for="name">Name:</label>
-                <input type="text" id="name" name="name" required><br>
-                <label for="number">Number:</label>
-                <input type="number" id="number" name="number" required><br>
-                <div class="panel-footer">
-                    <input type="submit" value="Save">
-                    <input type="reset" value="Cancel">
-                </div>
-            </form>
-        `,
-        callback: function(panel) {
-            // formu seç
-            let form = panel.content.querySelector('#drawing-form');
-            // form gönderildiğinde
-            form.addEventListener('submit', function(event) {
-                // sayfa yenilenmesini engelle
-                event.preventDefault();
-                // formdaki değerleri al
-                let name = form.elements.name.value;
-                let number = form.elements.number.value;
-                // webapi üzerinden veritabanına yaz
-                saveDrawing(name, number, feature.getGeometry().getCoordinates()); // feature'dan koordinatları al
-                // modal-popup kapat
-                panel.close();
-            });
-            
-            // form sıfırlandığında
-            form.addEventListener('reset', function(event) {
-                // sayfa yenilenmesini engelle
-                event.preventDefault();
-                // çizimi haritadan sil
-                source.removeFeature(feature);
-                // çizim iptal edildi mesajı göster
-                toastr.warning('Drawing canceled.');
-                // modal-popup kapat
-                panel.close();
-            });
-        }
-    });
+$('library').onclick = () => { $('search').value = ''; list(); $('archive').showModal(); };
+$('close').onclick = () => $('archive').close();
+$('search').oninput = list;
+async function load() {
+    if (baseApiUrl) $('storage').textContent = 'Lines are shared with the configured map server.';
+    try {
+        const records = baseApiUrl ? await (await fetch(baseApiUrl+'getall')).json() : JSON.parse(localStorage.getItem(key)||'[]');
+        const features = records.map(r=>new ol.Feature({
+            name:r.name,number:r.number,geometry:new ol.geom.LineString(r.coordinates.map(c=>[c.x,c.y]))
+        }));
+        source.addFeatures(features);
+        updateCount();
+    } catch { statusText('Saved lines unavailable. You can still draw and export.'); }
 }
-
-saveDrawing = (name, number, coordinates) => {
-    // webapi url'i (çizim ekleme)
-    let url = baseApiUrl + 'create';
-    
-    // webapi body'si (çizim nesnesi)
-    let body = {
-        Name: name,
-        Number: number,
-        Coordinates: coordinates.map(c => ({ X: c[0], Y: c[1] })) // koordinatları webapi'nin beklediği formata dönüştür (X ve Y değerleri olan nesneler)
-    };
-    
-    // webapi request'i (POST metodu ile JSON verisi gönder)
-    fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(body)
-      })
-      .then(response => response.json())
-      .then(data => {
-            console.log(data);
-            toastr.success('Polyline successfully saved.');
-      })
-      .catch(error => {
-            console.error(error);
-            toastr.error('An error occured while saving polyline.');
-      });
-}
-
-listDrawings = () => {
-    // webapi url'i (çizim listesi alma)
-    let url = baseApiUrl + 'getall';
-    
-    // webapi request'i (GET metodu ile JSON verisi alma)
-    fetch(url, {
-        method: 'GET'
-    })
-    .then(response => response.json())
-    .then(data => {
-        console.log(data);
-        // modal-popup aç
-        jsPanel.create({
-            headerTitle: 'Polyline List',
-            contentSize: '600 450',
-            position: 'center-top 0 58',
-            content: `
-                <div class="drawing-list">
-                    <table id="drawing-table" class="display">
-                        <thead>
-                            <tr>
-                                <th>Name</th>
-                                <th>Number</th>
-                                <th>Coordinates</th>
-                            </tr>
-                        </thead>
-                        <tbody id="drawing-body">
-                        </tbody>
-                    </table>
-                </div>
-            `,
-            callback: function(panel) {
-                // tabloyu seç
-                let table = panel.content.querySelector('#drawing-table');
-                // tablo gövdesini seç
-                let tbody = panel.content.querySelector('#drawing-body');
-                // tabloya verileri ekle
-                for (let drawing of data) {
-                    let tr = document.createElement('tr');
-                    let td1 = document.createElement('td');
-                    td1.textContent = drawing.name;
-                    let td2 = document.createElement('td');
-                    td2.textContent = drawing.number;
-                    let td3 = document.createElement('td');
-                    td3.textContent = JSON.stringify(drawing.coordinates.map(c => [c.x, c.y])); // koordinatları webapi'den gelen formattan harita için uygun formata dönüştür (dizi içinde dizi)
-                    tr.appendChild(td1);
-                    tr.appendChild(td2);
-                    tr.appendChild(td3);
-                    tbody.appendChild(tr);
-                }
-                // datatable oluştur
-                $(table).DataTable();
-            }
-        });
-    })
-    .catch(error => {
-        console.error(error);
-        toastr.error('An error occured while listing drawings.');
-    });
-}
-
-loadDrawings = () => {
-    // webapi url'i (çizim listesi alma)
-    let url = baseApiUrl + 'getall';
-    
-    // webapi request'i (GET metodu ile JSON verisi alma)
-    fetch(url, {
-        method: 'GET'
-    })
-    .then(response => response.json())
-    .then(data => {
-        console.log(data);
-        // haritaya çizimleri ekle
-        for (let drawing of data) {
-            let feature = new ol.Feature({
-                geometry: new ol.geom.LineString(drawing.coordinates.map(c => [c.x, c.y])) // koordinatları webapi'den gelen formattan harita için uygun formata dönüştür (dizi içinde dizi)
-            });
-            source.addFeature(feature);
-        }
-    })
-    .catch(error => {
-        console.error(error);
-        toastr.error('An error occured while loading drawings.');
-    });
-}
+load();
