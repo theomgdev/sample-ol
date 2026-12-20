@@ -20,6 +20,12 @@ const map = new ol.Map({
     target:'map',layers:[basemap,lines],view,
     controls:[new ol.control.ScaleLine(),new ol.control.Attribution({collapsible:false})]
 });
+// DragPan checks focus on pointerdown, before the browser's default mousedown focus.
+map.on('pointerdown',({originalEvent})=>{
+    if (originalEvent.isPrimary && originalEvent.button===0) {
+        map.getTargetElement().focus({preventScroll:true});
+    }
+});
 const draw = new ol.interaction.Draw({
     type:'LineString',wrapX:false,stopClick:true,
     condition:e=>e.originalEvent.button===0 && e.originalEvent.isPrimary!==false &&

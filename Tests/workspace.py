@@ -133,6 +133,40 @@ def check(browser,url,locale,width,height):
     print(locale,width,'passed',flush=True)
     page.close()
 
+def first_pan(browser,url):
+    page=browser.new_page(viewport={'width':1280,'height':720})
+    page.set_default_timeout(5000)
+    page.route('https://**/*',lambda route:route.abort())
+    page.goto(url)
+
+    def drag_once(focused_panel):
+        assert page.locator(f'#{focused_panel}:focus').count()==1
+        start,resolution=page.evaluate('[view.getCenter()[0],view.getResolution()]')
+        page.mouse.move(500,320)
+        page.mouse.down()
+        try:
+            page.mouse.move(640,320,steps=10)
+            # Measure before release so inertial motion cannot mask a missed gesture.
+            moved=(start-page.evaluate('view.getCenter()[0]'))/resolution
+            assert moved>100, (focused_panel,moved)
+        finally:
+            page.mouse.up()
+        assert page.locator(f'#{focused_panel}').is_visible()
+
+    drag_once('layers')
+    page.click('#example')
+    page.click('#form .primary')
+    page.wait_for_function('!view.getAnimating() && !view.getInteracting()')
+    x,y=page.evaluate("""() => {
+        const point=source.getFeatures()[0].getGeometry().getCoordinates()[2];
+        return map.getPixelFromCoordinate(point);
+    }""")
+    page.locator('#map').click(position={'x':x,'y':y})
+    page.wait_for_selector('#inspector:focus')
+    drag_once('inspector')
+    page.close()
+    print('First drag on load and after selecting a line passed',flush=True)
+
 def delayed_engine(browser,url):
     page=browser.new_page(locale='tr-TR')
     page.set_default_timeout(6000)
@@ -154,6 +188,7 @@ def delayed_engine(browser,url):
 if __name__=='__main__':
     with server() as url, sync_playwright() as p:
         browser=p.chromium.launch(channel='chrome')
+        first_pan(browser,url)
         delayed_engine(browser,url)
         for case in [('tr-TR',1280,720),('en-US',1024,768),('tr-TR',375,812),('en-US',320,640)]:
             check(browser,url,*case)
