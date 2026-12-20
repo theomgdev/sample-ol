@@ -1,0 +1,141 @@
+"""Run with python Tests/workspace.py from any directory with Playwright and Chromium."""
+from contextlib import contextmanager
+from functools import partial
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+import json
+from pathlib import Path
+from threading import Thread
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+KEY = 'ck:sample-ol:lines:v1'
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+@contextmanager
+def server():
+    with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT))) as http:
+        Thread(target=http.serve_forever,daemon=True).start()
+        try:
+            yield 'http://127.0.0.1:'+str(http.server_port)+'/'
+        finally:
+            http.shutdown()
+
+def check(browser,url,locale,width,height):
+    touch=width<740
+    errors=[]
+    page=browser.new_page(viewport={'width':width,'height':height},locale=locale,has_touch=touch)
+    page.set_default_timeout(4000)
+    page.on('pageerror',lambda err:errors.append(str(err)))
+    # No public requests or live map server needed to test the drawing workspace.
+    page.route('https://**/*',lambda r:r.abort())
+    page.goto(url)
+    need=page.locator
+    assert need('html').get_attribute('lang')==locale[:2]
+    assert page.evaluate('document.documentElement.scrollWidth===innerWidth')
+    click=page.tap if touch else page.click
+    def point(x,y,button='left'):
+        if touch:
+            page.touchscreen.tap(x,y)
+        else:
+            page.mouse.click(x,y,button=button)
+    if not touch:
+        assert need('#layers').is_visible()
+        bar=need('#layers h2')
+        old=bar.bounding_box()
+        page.mouse.move(old['x']+25,old['y']+15)
+        page.mouse.down()
+        page.mouse.move(old['x']+95,old['y']+57,steps=4)
+        page.mouse.up()
+        assert bar.bounding_box()['x']>old['x']+60
+        click('#layers .maximize')
+        assert need('#layers.max').is_visible()
+        click('#layers .maximize')
+        click('#layers .bar button:first-of-type')
+        assert need('#layers').is_hidden()
+        click('#layersTask')
+        assert bar.is_visible()
+        click('#layersBtn')
+    click('#example')
+    page.fill('#name','Route 1')
+    click('#form .primary')
+    assert need('#count').inner_text()=='1'
+    page.reload()
+    click('#library')
+    assert need('#rows tr').count()==1
+    click('#rows button:nth-child(2)')
+    assert need('#coords tr').count()==5
+    page.select_option('#crs','EPSG:3857')
+    assert float(need('#coords td').nth(1).inner_text())>1000000
+    with page.expect_download() as downloaded:
+        click('#saveGeo')
+    feat=json.loads(downloaded.value.path().read_text(encoding='utf8'))
+    assert feat['properties']['name']=='Route 1'
+    assert abs(feat['geometry']['coordinates'][0][0]-32.86)<.001
+    click('#inspector .bar button:last-child')
+    if not touch:
+        click('#archive .bar button:last-child')
+    click('#draw')
+    point(int(width*.27),220)
+    point(int(width*.45),270)
+    assert need('#finish').is_enabled()
+    click('#undo')
+    assert need('#finish').is_disabled()
+    point(int(width*.5),240)
+    if touch:
+        click('#finish')
+    else:
+        point(670,302,'right')
+    assert need('#editor').is_visible()
+    page.fill('#name','Route 2')
+    click('#library')
+    assert need('#rows tr').count()==1
+    assert need('#editor').is_visible()!=touch
+    click('#lang')
+    assert need('html').get_attribute('lang')!=locale[:2]
+    click('#editorTask')
+    assert need('#name').input_value()=='Route 2'
+    click('#form .primary')
+    stored=page.evaluate('key=>JSON.parse(localStorage.getItem(key))',KEY)
+    assert len(stored)==2 and len(stored[1]['coordinates'])==2
+    if not need('#archive').is_visible():
+        click('#library')
+    page.fill('#search','Route 2')
+    assert need('#rows tr').count()==1
+    with page.expect_download() as downloaded:
+        click('#exportAll')
+    matches=json.loads(downloaded.value.path().read_text(encoding='utf8'))
+    assert len(matches['features'])==1 and matches['features'][0]['properties']['name']=='Route 2'
+    page.fill('#search','')
+    click('[data-sort="number"]')
+    assert need('#rows tr').first.locator('td').nth(1).inner_text()=='Route 2'
+    click('#archive .bar button:last-child')
+    if not touch:
+        point(410,250,'right')
+        click('#startHere')
+        assert need('#drawBar').is_visible()
+        page.mouse.dblclick(520,296)
+        need('#editor').wait_for()
+        click('#discard')
+        page.keyboard.press('d')
+        point(415,275)
+        point(560,230)
+        page.keyboard.press('Enter')
+        need('#editor').wait_for()
+        page.keyboard.press('Escape')
+        assert not need('#editor').is_visible()
+        click('#editorTask')
+        click('#discard')
+    assert page.evaluate('key=>JSON.parse(localStorage.getItem(key))',KEY)==stored
+    assert not errors,errors
+    print(locale,width,'passed',flush=True)
+    page.close()
+
+if __name__=='__main__':
+    with server() as url, sync_playwright() as p:
+        browser=p.chromium.launch(channel='chrome')
+        for case in [('tr-TR',1280,720),('en-US',1024,768),('tr-TR',375,812),('en-US',320,640)]:
+            check(browser,url,*case)
+        browser.close()

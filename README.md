@@ -2,7 +2,7 @@
 
 Bu proje BaşarSoft için Cahit Karahan'ın katkılarıyla geliştirilmiştir.
 
-Bu proje, harita üzerinde çizim yapma, kaydetme, sorgulama ve gösterme işlevlerini gerçekleştiren basit bir web uygulamasıdır. OpenLayers ile çalışır. Varsayılan kayıt alanı tarayıcıdır. ASP.NET Web API isteğe bağlıdır.
+OpenLayers ile haritada çizim yapabilir, kayıtları sorgulayabilir ve koordinatları inceleyebilirsiniz. Katmanlar, çizim formu, kayıt tablosu ve koordinat penceresi aynı harita üzerinde bağımsız çalışır. Varsayılan kayıt alanı tarayıcıdır. ASP.NET Web API isteğe bağlıdır.
 
 [TIKLA VE ŞİMDİ DENE](https://theomgdev.github.io/sample-ol)
 
@@ -14,11 +14,29 @@ Yerel kayıt için siteyi HTTP üzerinden sunmanız yeterli. Kendi API’nizi ba
 2. Proje klasörüne girin.
 3. `dotnet run` ile localde API sunucunuzu başlatın veya API klasöründe bulunan dosyaları bir IIS sunucusuna kopyalayın.
 4. main.js dosyasını açın ve 3. satırda bulunan `baseApiUrl` değişkeninin değerini eğer localde çalışıyorsanız http://localhost:5062/drawings/ olarak aksi taktirde kendi IIS sunucunuzun adresi ile değiştirin. '/' karakteri ile bitmesine dikkat edin.
-5. index.html dosyasını bir tarayıcıda açın veya bir web sunucusuna kopyalayın.
+5. Proje kökünde `python -m http.server 4173 --bind 127.0.0.1` komutunu çalıştırın ve [haritayı](http://127.0.0.1:4173/) açın. API ayrı bir sunucudaysa istemci adresi için CORS ayarlarını kontrol edin.
 
 ## Kullanım
 
-Draw a line ile çizimi başlatın. Haritaya en az iki nokta ekleyin ve Finish ile çizgiyi tamamlayın. Ad ve numara verip kaydedin. Saved lines bölümünde çizgileri arayabilir, haritada görebilir, koordinatlarını inceleyebilir ve GeoJSON olarak indirebilirsiniz. Harita altlığı OpenStreetMap üzerinden yüklenir.
+Haritaya sağ tıklayarak ilk noktayı seçin veya Çizim aracını açın. En az iki nokta yerleştirin. Son noktaya çift tıklayın ya da yerleştirdiğiniz son noktadan sonra sağ tıklayın. Enter ve Bitir aynı işi yapar. Ad ve numarayı girerken kayıt tablosunu açık tutabilirsiniz.
+
+Başlıktan sürükleyerek pencereleri taşıyın. Sağ alt köşeden boyutlandırın. Başlığa çift tıklayarak pencereyi büyütün. Görev çubuğu küçülttüğünüz pencereleri geri getirir. Telefonda araçlar arasında geçiş yaparken açık form korunur. Kaydedilmeyen taslaklar sayfa yenilendiğinde silinir.
+
+| Kısayol | İşlem |
+| --- | --- |
+| D | Çizim |
+| R | Kayıt tablosu |
+| L | Katmanlar |
+| Ctrl Z | Son noktayı geri al |
+| Esc | Aktif çizimi iptal et veya pencereyi küçült |
+
+Kayıtlarda ad veya numaraya göre arama yapın. Sütun başlıkları sıralamayı değiştirir. Çizginin üzerini seçerek EPSG:4326 veya EPSG:3857 koordinatlarını inceleyin. Satırdan tek bir çizgiyi, Dışa aktar düğmesinden filtreye uyan kayıtların tamamını GeoJSON olarak indirebilirsiniz. Mesafe yerleştirilen noktalar arasındaki çizgiyi izler.
+
+OpenLayers 10.6.1 dosyaları ve lisansı `lib/ol` dizininde bulunur. Harita altlığı OpenStreetMap üzerinden yüklenir. İsteğe bağlı kayıt sunucusu yapılandırılmadığında çizgiler o tarayıcıda tutulur.
+
+## Arayüz testi
+
+Python, Playwright ve Chrome kuruluysa `python Tests/workspace.py` komutunu çalıştırın. Testler yerel HTTP sunucusu ile geçici tarayıcı profillerini kullanır ve harici istekleri engeller.
 
 ## API
 

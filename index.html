@@ -2,48 +2,101 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>OpenLayers · Route sketchbook</title>
+  <title>OpenLayers · GIS workspace</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Sketch a route in Türkiye, measure it and export a GeoJSON line. An OpenLayers map by Cahit Karahan.">
-  <meta name="theme-color" content="#143849">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
-  <link rel="stylesheet" href="main.css">
-  <script src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js" defer></script>
-  <script src="main.js" defer></script>
+  <meta name="description" content="Draw and measure lines on a map of Türkiye. Query records, inspect coordinates and export GeoJSON in a floating-window OpenLayers workspace.">
+  <meta name="theme-color" content="#192a38">
+  <link rel="stylesheet" href="lib/ol/ol.css">
+  <link rel="stylesheet" href="main.css?v=3">
+  <script defer src="lib/ol/ol.js"></script>
+  <script defer src="workspace.js?v=3"></script>
+  <script defer src="main.js?v=3"></script>
 </head>
 <body>
-<header class="mast"><svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true" fill="none" stroke="#7ce6c5" stroke-width="2">
- <path d="M5 24L15 6l10 14"/><g fill="#143849" stroke="white"><circle cx="5" cy="24" r="3"/><circle cx="15" cy="6" r="3"/><circle cx="25" cy="20" r="3"/></g></svg><strong>OpenLayers</strong><a href="https://github.com/theomgdev/sample-ol">GitHub</a></header>
-<main>
- <section class="notes">
-  <div class="kicker">Distance tool · Türkiye</div>
-  <h1>Sketch a route</h1>
-  <p id="guide">Choose Draw, then tap points on the map. Finish the line to measure it.</p>
-  <div class="actions">
-    <button id="draw">Draw a line</button><button id="example">Try a sample</button>
-    <button id="finish" hidden>Finish</button><button id="undo" hidden>Undo</button><button id="cancel" hidden>Cancel</button>
+<header>
+  <h1><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path fill="#1786ab" d="M1 21 16 13 31 21 16 30Z"/><path fill="#34bfd6" stroke="#192a38" stroke-width="1.5" d="M1 15 16 7 31 15 16 24Z"/><path fill="#cefbfd" stroke="#192a38" stroke-width="1.5" d="M1 9 16 1 31 9 16 18Z"/></svg>OpenLayers</h1>
+  <nav>
+    <button id="draw" class="primary" data-icon="line"><span data-tr="Çizim">Draw line</span></button>
+    <button id="library" data-icon="table"><span data-tr="Kayıtlar">Records</span> <b id="count">0</b></button>
+    <button id="layersBtn" data-icon="layers"><span data-tr="Katmanlar">Layers</span></button>
+    <button id="example" data-icon="route"><span data-tr="Örnek rota">Sample route</span></button>
+  </nav>
+  <button id="lang" title="Türkçe / English">TR</button>
+  <button id="helpBtn" data-icon="help" data-label="Help|Yardım"></button>
+</header>
+<main id="workspace">
+  <div id="map" tabindex="0" data-label="Interactive map of Türkiye|Etkileşimli Türkiye haritası"></div>
+  <div class="zoomRail">
+    <button id="zoomIn" data-icon="plus" data-label="Zoom in|Yaklaş"></button>
+    <button id="zoomOut" data-icon="minus" data-label="Zoom out|Uzaklaş"></button>
+    <button id="extent" data-icon="extent" data-label="View Türkiye|Türkiye görünümü"></button>
+    <button id="fitAll" data-icon="fit" data-label="Fit all lines|Tüm çizgileri göster"></button>
   </div>
-  <p role="status" id="status"></p>
- </section>
- <div id="map" tabindex="0" aria-label="Interactive map of Türkiye"></div>
- <section class="library">
-  <button id="library">Saved lines <span id="count">0</span> →</button>
-  <p id="storage">Saved in this browser. Map tiles come from OpenStreetMap.</p>
- </section>
+  <div id="drawBar" hidden>
+    <div><strong id="measure"></strong><span id="guide"></span></div>
+    <button id="undo" data-icon="undo" data-label="Undo point|Son noktayı geri al"></button>
+    <button id="cancel" data-tr="İptal">Cancel</button><button id="finish" class="primary" data-tr="Bitir">Finish</button>
+  </div>
+  <button id="startHere" data-icon="line" data-tr="Buradan çizime başla">Start line here</button>
+  <div id="status" role="status"></div>
+  <section id="layers" class="window" role="dialog" hidden>
+    <h2 data-icon="layers" data-tr="Katmanlar">Layers</h2>
+    <div class="content">
+      <div class="layer"><input id="linesOn" type="checkbox" checked><i class="symbol"></i><label for="linesOn" style="cursor:pointer" data-tr="Çizgiler">Polylines</label><button id="lineTable" data-icon="table" data-label="Open attribute table|Öznitelik tablosunu aç"></button></div>
+      <label class="layer"><input id="tilesOn" type="checkbox" checked><i class="tile"></i>OpenStreetMap</label>
+      <label class="opacity"><span data-tr="Altlık opaklığı">Map opacity</span><input id="opacity" type="range" min="0" max="100" value="100"><output id="percent">100%</output></label>
+    </div>
+  </section>
+  <section id="editor" class="window" role="dialog" hidden>
+    <h2 data-icon="line" data-tr="Yeni çizgi">Create polyline</h2>
+    <form id="form" class="content">
+      <div id="length"></div>
+      <label><span data-tr="Ad">Name</span><input id="name" required maxlength="90" pattern=".*\S.*" autocomplete="off"></label>
+      <label><span data-tr="Numara">Number</span><input id="number" type="number" required min="-2147483648" max="2147483647"></label>
+      <div class="actions"><button type="button" id="discard" data-tr="Vazgeç">Discard</button><button class="primary" data-tr="Kaydet">Save</button></div>
+    </form>
+  </section>
+  <section id="archive" class="window" role="dialog" hidden>
+    <h2 data-icon="table" data-tr="Çizgi kayıtları">Polyline records</h2>
+    <div class="content">
+      <div class="search"><input id="search" type="search" data-label="Search by name or number|Ad veya numara ara"><button id="exportAll" data-icon="download" data-tr="Dışa aktar">Export</button></div>
+      <div class="table">
+        <table>
+          <thead><tr><th><button data-sort="number" data-tr="No">No.</button></th><th><button data-sort="name" data-tr="Ad">Name</button></th><th><button data-sort="distance" data-tr="Uzunluk">Length</button></th><th data-tr="İşlemler">Actions</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty"></p>
+      </div>
+      <div class="meta"><span id="total"></span><span id="storage"></span></div>
+    </div>
+  </section>
+  <section id="inspector" class="window" role="dialog" hidden>
+    <h2 data-icon="point" data-tr="Koordinatlar">Coordinates</h2>
+    <div class="content">
+      <strong id="lineName"></strong>
+      <select id="crs" data-label="Coordinate reference system|Koordinat sistemi">
+        <option value="EPSG:4326">WGS 84 · EPSG:4326</option>
+        <option value="EPSG:3857">Web Mercator · EPSG:3857</option>
+      </select>
+      <div class="table"><table><thead><tr><th>#</th><th id="x">X</th><th id="y">Y</th></tr></thead><tbody id="coords"></tbody></table></div>
+      <div class="actions"><button id="saveGeo" data-icon="download">GeoJSON</button></div>
+    </div>
+  </section>
+  <section id="help" class="window" role="dialog" hidden>
+    <h2 data-icon="help" data-tr="Çalışma alanı">Workspace guide</h2>
+    <div class="content">
+      <p data-tr="Çizim aracını seç veya haritaya sağ tıkla. Noktaları ekle. Son noktaya çift tıkla ya da son noktadan sonra sağ tıkla.">Choose Draw line or right-click the map. Click to add points. Double-click the last point or right-click after placing it.</p>
+      <p data-tr="Başlık çubuğundan pencereyi taşı, çift tıklayarak büyüt. Pencereleri alttaki görev çubuğundan geri çağır. Çizginin üzerine tıklayarak koordinatlarını incele.">Drag a title bar to move a window, or double-click to maximize. Restore minimized windows from the taskbar. Click a saved line to inspect its vertices.</p>
+      <dl><dt>D</dt><dd data-tr="Çizim">Draw line</dd><dt>R</dt><dd data-tr="Kayıtlar">Records</dd><dt>L</dt><dd data-tr="Katmanlar">Layers</dd><dt>Enter</dt><dd data-tr="Çizgiyi bitir">Finish line</dd><dt>Ctrl Z</dt><dd data-tr="Son noktayı geri al">Undo point</dd><dt>Esc</dt><dd data-tr="Çizimi iptal et veya pencereyi küçült">Cancel drawing or minimize a window</dd></dl>
+      <p id="storageInfo"></p>
+      <a href="https://github.com/theomgdev/sample-ol" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </section>
 </main>
-<dialog id="editor" aria-labelledby="editTitle">
- <form id="form">
-  <h2 id="editTitle">Save your line</h2><p id="length"></p>
-  <label>Name<input id="name" required maxlength="90" pattern=".*\S.*" autofocus></label>
-  <label>Number<input id="number" type="number" required min="-2147483648" max="2147483647"></label>
-  <div class="actions"><button>Save</button><button type="button" id="discard">Discard</button></div>
- </form>
-</dialog>
-<dialog id="archive" aria-labelledby="listTitle">
- <button class="close" aria-label="Close" id="close">×</button>
- <h2 id="listTitle">Saved lines</h2>
- <input id="search" placeholder="Search by name or number" aria-label="Search by name or number" type="search">
- <div id="rows"></div>
-</dialog>
+<footer>
+  <div id="tasks"></div>
+  <span id="position"></span><span id="projection">EPSG:3857</span><span id="zoom"></span>
+</footer>
+<noscript>JavaScript is required for this map.</noscript>
 </body>
 </html>
