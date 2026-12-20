@@ -5,8 +5,8 @@ const key = 'ck:sample-ol:lines:v1';
 const $ = id => document.getElementById(id);
 const statusText = text => { $('status').textContent = text; };
 const source = new ol.source.Vector({wrapX:false});
-const ink = new ol.style.Style({stroke:new ol.style.Stroke({color:'#191916',width:7})});
-const line = new ol.style.Style({stroke:new ol.style.Stroke({color:'#ff4a12',width:4})});
+const ink = new ol.style.Style({stroke:new ol.style.Stroke({color:'#fff',width:7})});
+const line = new ol.style.Style({stroke:new ol.style.Stroke({color:'#006d67',width:4})});
 const map = new ol.Map({
     target:'map',
     layers:[new ol.layer.Tile({source:new ol.source.OSM()}), new ol.layer.Vector({source,style:[ink,line]})],
