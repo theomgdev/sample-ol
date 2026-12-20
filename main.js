@@ -1,6 +1,10 @@
 'use strict';
 // Optional ASP.NET endpoint, including the trailing slash.
 const baseApiUrl = '';
+if (typeof ol==='undefined') {
+    $('boot').textContent=t('Map tools failed to load. Reload the page.','Harita araçları yüklenemedi. Sayfayı yenileyin.');
+    throw new Error('OpenLayers failed to load');
+}
 const key = 'ck:sample-ol:lines:v1';
 const source = new ol.source.Vector({wrapX:false});
 const basemap = new ol.layer.Tile({source:new ol.source.OSM()});
@@ -331,5 +335,7 @@ async function load() {
     storageLabel();
     list();
 }
-if (!compact.matches && innerHeight>=480) desk.open('layers');
 load();
+for (const area of document.querySelectorAll('body > [inert]')) area.inert=false;
+$('boot').remove();
+if (!compact.matches && innerHeight>=480) desk.open('layers');

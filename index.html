@@ -7,13 +7,13 @@
   <meta name="description" content="Draw and measure lines on a map of Türkiye. Query records, inspect coordinates and export GeoJSON in a floating-window OpenLayers workspace.">
   <meta name="theme-color" content="#192a38">
   <link rel="stylesheet" href="lib/ol/ol.css">
-  <link rel="stylesheet" href="main.css?v=3">
-  <script defer src="lib/ol/ol.js"></script>
+  <link rel="stylesheet" href="main.css?v=4">
   <script defer src="workspace.js?v=3"></script>
-  <script defer src="main.js?v=3"></script>
+  <script defer src="lib/ol/ol.js"></script>
+  <script defer src="main.js?v=4"></script>
 </head>
 <body>
-<header>
+<header inert>
   <h1><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><path fill="#1786ab" d="M1 21 16 13 31 21 16 30Z"/><path fill="#34bfd6" stroke="#192a38" stroke-width="1.5" d="M1 15 16 7 31 15 16 24Z"/><path fill="#cefbfd" stroke="#192a38" stroke-width="1.5" d="M1 9 16 1 31 9 16 18Z"/></svg>OpenLayers</h1>
   <nav>
     <button id="draw" class="primary" data-icon="line"><span data-tr="Çizim">Draw line</span></button>
@@ -24,7 +24,7 @@
   <button id="lang" title="Türkçe / English">TR</button>
   <button id="helpBtn" data-icon="help" data-label="Help|Yardım"></button>
 </header>
-<main id="workspace">
+<main id="workspace" inert>
   <div id="map" tabindex="0" data-label="Interactive map of Türkiye|Etkileşimli Türkiye haritası"></div>
   <div class="zoomRail">
     <button id="zoomIn" data-icon="plus" data-label="Zoom in|Yaklaş"></button>
@@ -93,10 +93,12 @@
     </div>
   </section>
 </main>
-<footer>
+<footer inert>
   <div id="tasks"></div>
   <span id="position"></span><span id="projection">EPSG:3857</span><span id="zoom"></span>
 </footer>
-<noscript>JavaScript is required for this map.</noscript>
+<div id="boot" role="status"><span data-tr="Harita araçları yükleniyor…">Loading map tools…</span>
+  <noscript>JavaScript is required for this map.</noscript>
+</div>
 </body>
 </html>

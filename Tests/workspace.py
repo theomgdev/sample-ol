@@ -133,9 +133,28 @@ def check(browser,url,locale,width,height):
     print(locale,width,'passed',flush=True)
     page.close()
 
+def delayed_engine(browser,url):
+    page=browser.new_page(locale='tr-TR')
+    page.set_default_timeout(6000)
+    pending=[]
+    page.route('**/lib/ol/ol.js',lambda route:pending.append(route))
+    page.route('https://**/*',lambda route:route.abort())
+    page.goto(url,wait_until='commit')
+    page.wait_for_selector('header[inert] #example')
+    page.wait_for_selector('#boot')
+    page.mouse.click(10,10)
+    assert pending
+    pending[0].continue_()
+    page.wait_for_selector('#boot',state='detached')
+    page.click('#example')
+    assert page.locator('#editor').is_visible()
+    print('Delayed engine passed',flush=True)
+    page.close()
+
 if __name__=='__main__':
     with server() as url, sync_playwright() as p:
         browser=p.chromium.launch(channel='chrome')
+        delayed_engine(browser,url)
         for case in [('tr-TR',1280,720),('en-US',1024,768),('tr-TR',375,812),('en-US',320,640)]:
             check(browser,url,*case)
         browser.close()
