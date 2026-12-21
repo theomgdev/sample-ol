@@ -4,7 +4,7 @@ Bu proje BaşarSoft için Cahit Karahan'ın katkılarıyla geliştirilmiştir.
 
 OpenLayers ile haritada çizim yapabilir, kayıtları sorgulayabilir ve koordinatları inceleyebilirsiniz. Katmanlar, çizim formu, kayıt tablosu ve koordinat penceresi aynı harita üzerinde bağımsız çalışır. Varsayılan kayıt alanı tarayıcıdır. ASP.NET Web API isteğe bağlıdır.
 
-[TIKLA VE ŞİMDİ DENE](https://theomgdev.github.io/sample-ol)
+[TIKLA VE ŞİMDİ DENE](https://gis.cahitkarahan.com)
 
 ## Kurulum
 
