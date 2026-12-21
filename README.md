@@ -36,6 +36,15 @@ OpenLayers 10.6.1 dosyaları ve lisansı `lib/ol` dizininde bulunur. Harita altl
 
 Çizgi seçiliyken veya bir alana yazarken imleci haritanın üzerine getirip tekerlekle yakınlaşabilirsiniz. Haritada göster komutu açık pencerelerin kaplamadığı alana sığdırır. Yer yetmezse küçülen pencereleri görev çubuğundan geri açabilirsiniz.
 
+## GeoJSON içe aktarma
+
+Bir veya birden fazla `.geojson` ya da `.json` dosyasını haritaya bırakın. Telefonda veya masaüstünde üst çubuktaki yükleme simgesinden ya da **Kayıtlar → İçe aktar** üzerinden dosya seçebilirsiniz. Önce devam eden çizimi veya düzenlemeyi kaydedin ya da iptal edin.
+
+- Tek geometri, Feature, FeatureCollection ve GeometryCollection içindeki LineString yolları okunur. MultiLineString parçaları ayrı çizgilere dönüşür.
+- Varsayılan koordinat sırası boylam, enlemdir (WGS 84). Açıkça EPSG:3857 olarak belirtilen veriler de kabul edilir. İki boyutlu haritada yalnızca ilk iki koordinat ve `properties.name` ile `properties.number` tutulur. Ad yoksa dosya adı, numara yoksa boş bir numara kullanılır.
+- Mevcut kayıtlar korunur. Eşleşen kayıtlar veya okunamayan öğeler bulunursa eklemeden önce özet gösterilir. Sunucu yapılandırıldığında göndermeden önce onay istenir. Sunucu aktarımı kesilirse onaylanan kayıtlar korunur.
+- Tek seferde en çok 50 dosya, toplam 10 MB, 2.000 çizgi ve 150.000 nokta okunur. Tarayıcı kayıt kotası daha düşük olabilir.
+
 ## Kayıtlı bir çizgiyi değiştirme
 
 Haritada bir çizgiyi seçip **Düzenle** düğmesine veya kayıt satırındaki kaleme basın. Pencereyi taşıyabilir, küçültebilir ve görev çubuğundan geri çağırabilirsiniz. Küçük ekranlarda ad ve numarayı değiştirmek için alt araç çubuğundaki kalemi kullanın.
@@ -51,7 +60,7 @@ Başka bir sekme aynı kaydı değiştirdiyse eski taslağın üzerine yazılmas
 
 ## Testler
 
-Python, Playwright ve Chrome kuruluysa `python Tests/workspace.py` komutunu çalıştırın. Düzenleme, silme ve çakışma testleri için `python Tests/revision.py` komutunu kullanın. Testler yerel HTTP sunucusu ile geçici tarayıcı profillerini kullanır ve harici istekleri engeller.
+Python, Playwright ve Chrome kuruluysa `python Tests/workspace.py` komutunu çalıştırın. GeoJSON dosya seçimi, sürükleyip bırakma ve dışa aktarılan dosyayı geri okuma testleri için `python Tests/geojson.py` kullanın. Düzenleme, silme ve çakışma testleri için `python Tests/revision.py` komutunu kullanın. Testler yerel HTTP sunucusu ile geçici tarayıcı profillerini kullanır ve harici istekleri engeller.
 
 İsteğe bağlı sunucu için .NET 7 SDK ile `python Tests/api.py` komutunu çalıştırın. Test, API kaynaklarını geçici bir klasöre kopyalar ve yerel bir sunucuda boş klasörden başlatmayı, eşzamanlı eklemeyi, okumayı, güncellemeyi ve silmeyi sınar. Tarayıcı ile sunucuyu birlikte sınamak için `python Tests/api.py --browser` komutunu kullanın. JSON dosyasına yazma kilidi aynı sunucu sürecindeki istekleri kapsar.
 

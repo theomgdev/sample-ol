@@ -16,6 +16,7 @@ const paths = {
     plus:'M4 12h16M12 4v16',minus:'M4 12h16', close:'M5 5l14 14M19 5 5 19',
     fit:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6M8 16l4-8 4 5',
     extent:'M3 11l9-8 9 8M6 9v12h12V9M10 21v-7h4v7',
+    upload:'M12 16V3m-6 6 6-6 6 6M3 14v6h18v-6',
     download:'M12 2v13M7 10l5 5 5-5M4 15v6h16v-6',
     point:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M1 12h6M17 12h6M12 1v6M12 17v6',
     edit:'M4 16 16 4l4 4L8 20H4zM13 7l4 4M4 20h16',

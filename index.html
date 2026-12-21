@@ -7,11 +7,12 @@
   <meta name="description" content="Draw and measure lines on a map of Türkiye. Query records, inspect coordinates and export GeoJSON in a floating-window OpenLayers workspace.">
   <meta name="theme-color" content="#192a38">
   <link rel="stylesheet" href="lib/ol/ol.css">
-  <link rel="stylesheet" href="main.css?v=7">
-  <script defer src="workspace.js?v=7"></script>
+  <link rel="stylesheet" href="main.css?v=8">
+  <script defer src="workspace.js?v=8"></script>
   <script defer src="lib/ol/ol.js"></script>
-  <script defer src="main.js?v=7"></script>
-  <script defer src="revision.js?v=7"></script>
+  <script defer src="main.js?v=8"></script>
+  <script defer src="revision.js?v=8"></script>
+  <script defer src="geojson.js?v=8"></script>
 </head>
 <body>
 <header inert>
@@ -22,6 +23,8 @@
     <button id="layersBtn" data-icon="layers"><span data-tr="Katmanlar">Layers</span></button>
     <button id="example" data-icon="route"><span data-tr="Örnek rota">Sample route</span></button>
   </nav>
+  <button id="importBtn" data-icon="upload" data-label="Import GeoJSON|GeoJSON içe aktar"><span>GeoJSON</span></button>
+  <input type="file" id="importFiles" hidden multiple accept=".geojson,.json,application/geo+json,application/json">
   <button id="lang" title="Türkçe / English">TR</button>
   <button id="helpBtn" data-icon="help" data-label="Help|Yardım"></button>
 </header>
@@ -73,7 +76,7 @@
   <section id="archive" class="window" role="dialog" hidden>
     <h2 data-icon="table" data-tr="Çizgi kayıtları">Polyline records</h2>
     <div class="content">
-      <div class="search"><input id="search" type="search" data-label="Search by name or number|Ad veya numara ara"><button id="exportAll" data-icon="download" data-tr="Dışa aktar">Export</button></div>
+      <div class="search"><input id="search" type="search" data-label="Search by name or number|Ad veya numara ara"><button id="importRecords" data-icon="upload" data-label="Import GeoJSON|GeoJSON içe aktar"><span data-tr="İçe aktar">Import</span></button><button id="exportAll" data-icon="download" data-tr="Dışa aktar">Export</button></div>
       <div class="table">
         <table>
           <thead><tr><th><button data-sort="number" data-tr="No">No.</button></th><th><button data-sort="name" data-tr="Ad">Name</button></th><th><button data-sort="distance" data-tr="Uzunluk">Length</button></th><th data-tr="İşlemler">Actions</th></tr></thead>
@@ -106,10 +109,25 @@
       <p data-tr="Başlık çubuğundan pencereyi taşı, çift tıklayarak büyüt. Pencereleri alttaki görev çubuğundan geri çağır. Çizginin üzerine tıklayarak koordinatlarını incele.">Drag a title bar to move a window, or double-click to maximize. Restore minimized windows from the taskbar. Click a saved line to inspect its vertices.</p>
       <p data-tr="Düzenle için çizgiyi seç veya kayıtlardaki kaleme bas. Bir noktayı taşı ya da çizginin arasına tıklayıp sürükle. Bir noktayı seçip Delete ile kaldır. En az iki nokta kalmalı. Kaydet ile değişiklikleri uygula.">Select a line and choose Edit, or use the pencil in Records. Drag a vertex or click and drag a segment to insert one. Select a vertex and press Delete to remove it. Keep at least two points. Save to apply changes.</p>
       <dl><dt>D</dt><dd data-tr="Çizim">Draw line</dd><dt>R</dt><dd data-tr="Kayıtlar">Records</dd><dt>L</dt><dd data-tr="Katmanlar">Layers</dd><dt>Enter</dt><dd data-tr="Çizgiyi bitir">Finish line</dd><dt>Ctrl Z</dt><dd data-tr="Son noktayı geri al">Undo point</dd><dt>Esc</dt><dd data-tr="Çizimi iptal et veya pencereyi küçült">Cancel drawing or minimize a window</dd></dl>
+      <p data-tr="GeoJSON dosyalarını haritaya bırak veya üst çubuktan GeoJSON düğmesine bas. LineString ve MultiLineString yolları mevcut kayıtlarına eklenir.">Drop GeoJSON files on the map or choose GeoJSON in the toolbar. LineString and MultiLineString routes are added to your existing records.</p>
       <p id="storageInfo"></p>
       <a href="https://github.com/theomgdev/sample-ol" target="_blank" rel="noopener">GitHub ↗</a>
     </div>
   </section>
+  <div id="dropZone" hidden>
+    <strong data-icon="upload" data-tr="GeoJSON dosyalarını buraya bırak">Drop GeoJSON files here</strong>
+    <span>LineString · MultiLineString</span>
+  </div>
+  <dialog id="importPrompt" aria-labelledby="importTitle" aria-describedby="importSummary">
+    <h2 id="importTitle" data-icon="upload" data-tr="GeoJSON içe aktar">Import GeoJSON</h2>
+    <p id="importSummary"></p>
+    <ul id="importIssues"></ul>
+    <label id="copiesOption"><input type="checkbox" id="includeCopies"><span id="copiesLabel"></span></label>
+    <form method="dialog" class="actions">
+      <button id="stopImport" autofocus value="cancel" data-tr="Vazgeç">Cancel</button>
+      <button id="confirmImport" class="primary" value="import" data-tr="İçe aktar">Import</button>
+    </form>
+  </dialog>
   <dialog id="deletePrompt" aria-labelledby="deleteTitle" aria-describedby="deleteTarget">
     <h2 id="deleteTitle" data-tr="Bu çizgi silinsin mi?">Delete this line?</h2>
     <p id="deleteTarget"></p>

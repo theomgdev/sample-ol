@@ -255,9 +255,8 @@ function reconcile(data) {
     storageLabel();
     list();
 }
-function appendLocal() {
+function appendLocal(batch=[...unsaved]) {
     const data=readLocal();
-    const batch=[...unsaved];
     const start=data.length;
     data.push(...batch.map(f=>({...serialize(f),localId:crypto.randomUUID?.()})));
     localStorage.setItem(key,JSON.stringify(data));
@@ -265,6 +264,8 @@ function appendLocal() {
         persisted.set(signatureOf(data[start+i],start+i),f);
         unsaved.delete(f);
     });
+    // A file import reaches the map only after the whole batch is stored.
+    source.addFeatures(batch.filter(f=>!source.hasFeature(f)));
     reconcile(data);
 }
 function refreshLocal() {
@@ -281,6 +282,13 @@ function storageLabel() {
         baseApiUrl?t('Server storage','Sunucu kaydı'):t('Browser storage','Tarayıcı kaydı');
     $('storageInfo').textContent=baseApiUrl?t('Lines use the configured server.','Çizgiler ayarlanan sunucuya kaydedilir.'):
         t('Lines are saved in this browser. Export GeoJSON to keep a separate copy.','Çizgiler bu tarayıcıya kaydedilir. Yedek için GeoJSON olarak dışa aktar.');
+}
+async function createOnServer(f) {
+    const response=await fetch(baseApiUrl+'create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(serialize(f))});
+    if (!response.ok) throw Error();
+    const {id}=await response.json();
+    if (!Number.isInteger(id)) throw Error();
+    serverIds.set(f,id);
 }
 $('form').onsubmit=async e=>{
     e.preventDefault();
@@ -300,9 +308,7 @@ $('form').onsubmit=async e=>{
         if (baseApiUrl) {
             // Keep a late initial GET from returning this newly created line twice.
             await initialLoad;
-            const response=await fetch(baseApiUrl+'create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(serialize(f))});
-            if (!response.ok) throw Error();
-            serverIds.set(f,(await response.json()).id);
+            await createOnServer(f);
             unsaved.delete(f);
         } else await withLocalLock(()=>{ if (unsaved.size) appendLocal(); });
         notify(t('Saved','Kaydedildi')+' · '+distance(f));
@@ -422,7 +428,7 @@ $('lang').onclick=()=>{
     storageLabel();
 };
 document.addEventListener('keydown',e=>{
-    if (e.altKey || e.isComposing || e.repeat || $('deletePrompt').open) return;
+    if (e.altKey || e.isComposing || e.repeat || $('deletePrompt').open || $('importPrompt').open) return;
     if (e.key==='Escape') {
         if ($('startHere').classList.contains('open')) $('startHere').classList.remove('open');
         else if (e.target===$('search') && $('search').value) {
