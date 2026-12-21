@@ -36,13 +36,24 @@ OpenLayers 10.6.1 dosyaları ve lisansı `lib/ol` dizininde bulunur. Harita altl
 
 Çizgi seçiliyken veya bir alana yazarken imleci haritanın üzerine getirip tekerlekle yakınlaşabilirsiniz. Haritada göster komutu açık pencerelerin kaplamadığı alana sığdırır. Yer yetmezse küçülen pencereleri görev çubuğundan geri açabilirsiniz.
 
+## Kayıtlı bir çizgiyi değiştirme
+
+Haritada bir çizgiyi seçip **Düzenle** düğmesine veya kayıt satırındaki kaleme basın. Pencereyi taşıyabilir, küçültebilir ve görev çubuğundan geri çağırabilirsiniz. Küçük ekranlarda ad ve numarayı değiştirmek için alt araç çubuğundaki kalemi kullanın.
+
+- Bir noktayı sürükleyin. İki nokta arasına tıklayarak veya çizgiyi çekerek yeni bir nokta ekleyin.
+- Kaldırmak istediğiniz noktayı seçip **Delete** tuşuna veya eksi simgesine basın. En az iki nokta kalmalıdır.
+- Nokta işlemlerini **Ctrl+Z** ile geri alın, **Ctrl+Y** ile yineleyin. **Kaydet** veya **Ctrl+S** değişiklikleri uygular. **Vazgeç** taslağı atar.
+- Çizginin tamamını silmek için koordinat penceresinde **Sil** düğmesine veya kayıt satırındaki çöp kutusuna basın. Silme işlemini çizgi adını ve numarasını kontrol ettikten sonra onaylayın.
+
 Aynı tarayıcıdaki sekmeler kayıtları paylaşır. Web Locks destekli güvenli bağlantılarda eşzamanlı eklemeler sırayla yazılır. Kayıt alanı okunamazsa yeni çizgiler yalnızca o sekmede kalabilir. Sekmeyi kapatmadan önce GeoJSON olarak dışa aktarın.
+
+Başka bir sekme aynı kaydı değiştirdiyse eski taslağın üzerine yazılması engellenir. Kayıt hatasında taslağı GeoJSON olarak indirebilirsiniz. Sunucu modunda istemci güncellemeden veya silmeden önce kaydı yeniden okur. Bu kontrol sunucudaki okuma ve yazma işlemlerini tek bir işlem hâline getirmez.
 
 ## Testler
 
-Python, Playwright ve Chrome kuruluysa `python Tests/workspace.py` komutunu çalıştırın. Testler yerel HTTP sunucusu ile geçici tarayıcı profillerini kullanır ve harici istekleri engeller.
+Python, Playwright ve Chrome kuruluysa `python Tests/workspace.py` komutunu çalıştırın. Düzenleme, silme ve çakışma testleri için `python Tests/revision.py` komutunu kullanın. Testler yerel HTTP sunucusu ile geçici tarayıcı profillerini kullanır ve harici istekleri engeller.
 
-İsteğe bağlı sunucu için .NET 7 SDK ile `python Tests/api.py` komutunu çalıştırın. Test, API kaynaklarını geçici bir klasöre kopyalar ve yerel bir sunucuda boş klasörden başlatmayı, eşzamanlı eklemeyi, okumayı, güncellemeyi ve silmeyi sınar. JSON dosyasına yazma kilidi aynı sunucu sürecindeki istekleri kapsar.
+İsteğe bağlı sunucu için .NET 7 SDK ile `python Tests/api.py` komutunu çalıştırın. Test, API kaynaklarını geçici bir klasöre kopyalar ve yerel bir sunucuda boş klasörden başlatmayı, eşzamanlı eklemeyi, okumayı, güncellemeyi ve silmeyi sınar. Tarayıcı ile sunucuyu birlikte sınamak için `python Tests/api.py --browser` komutunu kullanın. JSON dosyasına yazma kilidi aynı sunucu sürecindeki istekleri kapsar.
 
 ## API
 

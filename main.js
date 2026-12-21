@@ -13,8 +13,9 @@ const lineStyle = (color,dashed=false) => [
     new ol.style.Style({stroke:new ol.style.Stroke({color,width:4,lineDash:dashed?[9,5]:undefined})})
 ];
 const styles = {saved:lineStyle('#006d89'),draft:lineStyle('#be5100',true),selected:lineStyle('#8a37ad')};
-let pending=null,selected=null;
-const lines = new ol.layer.Vector({source,style:f=>f===pending?styles.draft:f===selected?styles.selected:styles.saved});
+let pending=null,selected=null,revision=null;
+const saving=new Set();
+const lines = new ol.layer.Vector({source,style:f=>f===revision?.original?null:f===pending?styles.draft:f===selected?styles.selected:styles.saved});
 const view = new ol.View({center:ol.proj.fromLonLat([34.8,39.1]),zoom:6,enableRotation:false});
 const map = new ol.Map({
     target:'map',layers:[basemap,lines],view,
@@ -59,7 +60,7 @@ function home() {
 $('zoomIn').onclick=()=>view.setZoom(view.getZoom()+1);
 $('zoomOut').onclick=()=>view.setZoom(view.getZoom()-1);
 $('extent').onclick=home;
-$('fitAll').onclick=()=>source.isEmpty()?home():fit(source.getExtent());
+$('fitAll').onclick=()=>revision?fit(revision.draft.getGeometry().getExtent()):source.isEmpty()?home():fit(source.getExtent());
 $('layersBtn').onclick=()=>desk.toggle('layers');
 $('tilesOn').onchange=e=>basemap.setVisible(e.target.checked);
 $('linesOn').onchange=e=>lines.setVisible(e.target.checked);
@@ -119,6 +120,7 @@ function mode(on) {
     measure();
 }
 function begin(at) {
+    if (revision) return desk.open('editor');
     if (pending) {
         desk.open('editor');
         notify(t('Save or discard your current line first.','Önce mevcut çizgiyi kaydet veya çizimden vazgeç.'));
@@ -144,6 +146,7 @@ draw.on('drawend',e=>edit(e.feature));
 $('map').addEventListener('contextmenu',e=>{
     if (e.target.closest('.ol-control')) return;
     e.preventDefault();
+    if (revision) return;
     if (draw.getActive()) {
         if (!$('finish').disabled) draw.finishDrawing();
         else notify(t('Place two points first.','Önce iki nokta yerleştir.'));
@@ -161,7 +164,7 @@ document.addEventListener('pointerdown',e=>{
     if (!e.target.closest('#startHere')) $('startHere').classList.remove('open');
 });
 map.on('singleclick',e=>{
-    if (draw.getActive()) return;
+    if (draw.getActive() || revision) return;
     const f=map.forEachFeatureAtPixel(e.pixel,feature=>feature,{hitTolerance:6});
     if (f && f===pending) desk.open('editor');
     else if (f) inspect(f);
@@ -190,6 +193,7 @@ $('example').onclick=()=>{
     edit(feature,t('Ankara to Cappadocia','Ankara – Kapadokya'));
 };
 $('discard').onclick=()=>{
+    if (revision) return stopRevision();
     if (pending) source.removeFeature(pending);
     pending=null;
     desk.minimize($('editor'),true);
@@ -199,11 +203,15 @@ const serialize = f => ({
     name:f.get('name'),number:f.get('number'),
     coordinates:geometry(f).map(([x,y])=>({x,y}))
 });
-// The local store is an array shared by all tabs. Only append new records to
-// the latest value, never rewrite it from one tab's (possibly stale) map.
+// Each write starts with the latest array, not the possibly stale map.
 let storageOK=true, skipped=0;
 const unsaved=new Set();
 const persisted=new Map();
+const serverIds=new WeakMap();
+// New records have a private key, so removing a neighbour cannot change
+// their identity. Existing arrays remain readable without a migration.
+const signatureOf=(r,index)=>(r?.localId || index)+':'+JSON.stringify(r);
+const withLocalLock=fn=>navigator.locks?navigator.locks.request(key,fn):fn();
 function featureFromRecord(r) {
     const id=typeof r?.number==='string' && r.number.trim() ? Number(r.number) : r?.number;
     if (!r || typeof r.name!=='string' || !Number.isFinite(id) ||
@@ -224,11 +232,12 @@ function reconcile(data) {
     skipped=0;
     data.forEach((r,index)=>{
         // Retain feature identity for open inspectors, including duplicate lines.
-        const signature=index+':'+JSON.stringify(r);
+        const signature=signatureOf(r,index);
         let f=persisted.get(signature);
         if (!f) {
             f=featureFromRecord(r);
             if (!f) { skipped++; return; }
+            if (baseApiUrl) serverIds.set(f,r.id);
             persisted.set(signature,f);
             added.push(f);
         }
@@ -250,10 +259,10 @@ function appendLocal() {
     const data=readLocal();
     const batch=[...unsaved];
     const start=data.length;
-    data.push(...batch.map(serialize));
+    data.push(...batch.map(f=>({...serialize(f),localId:crypto.randomUUID?.()})));
     localStorage.setItem(key,JSON.stringify(data));
     batch.forEach((f,i)=>{
-        persisted.set((start+i)+':'+JSON.stringify(data[start+i]),f);
+        persisted.set(signatureOf(data[start+i],start+i),f);
         unsaved.delete(f);
     });
     reconcile(data);
@@ -275,6 +284,7 @@ function storageLabel() {
 }
 $('form').onsubmit=async e=>{
     e.preventDefault();
+    if (revision) return saveRevision();
     if (!pending) return;
     const f=pending;
     f.setProperties({name:$('name').value.trim(),number:Number($('number').value)});
@@ -282,6 +292,7 @@ $('form').onsubmit=async e=>{
     lines.changed();
     desk.minimize($('editor'),true);
     $('search').value='';
+    saving.add(f);
     unsaved.add(f);
     list();
     storageLabel();
@@ -291,16 +302,16 @@ $('form').onsubmit=async e=>{
             await initialLoad;
             const response=await fetch(baseApiUrl+'create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(serialize(f))});
             if (!response.ok) throw Error();
+            serverIds.set(f,(await response.json()).id);
             unsaved.delete(f);
-            list();
-        } else if (navigator.locks) {
-            await navigator.locks.request(key,()=>{ if (unsaved.size) appendLocal(); });
-        } else appendLocal();
+        } else await withLocalLock(()=>{ if (unsaved.size) appendLocal(); });
         notify(t('Saved','Kaydedildi')+' · '+distance(f));
     } catch {
         notify(t('Kept in this tab only. Export GeoJSON before leaving.','Yalnızca bu sekmede tutuluyor. Çıkmadan önce GeoJSON olarak indir.'));
     }
+    saving.delete(f);
     storageLabel();
+    list();
 };
 function download(features,single=false) {
     const format=new ol.format.GeoJSON();
@@ -338,14 +349,23 @@ function list() {
         if (unsaved.has(f)) row.title=t('Not stored yet','Henüz kaydedilmedi');
         row.classList.toggle('selected',selected===f);
         for (const text of [f.get('number'),f.get('name'),distance(f)]) row.insertCell().textContent=text;
-        row.insertCell().append(
+        const actions=row.insertCell();
+        const exportLine=button('download',t('Export GeoJSON','GeoJSON indir'),()=>download([f],true));
+        const remove=button('trash',t('Delete line','Çizgiyi sil'),()=>askDelete(f));
+        remove.classList.add('danger');
+        actions.append(
             button('fit',t('Show on map','Haritada göster'),()=>{
                 selectLine(f);
                 fit(f.getGeometry().getExtent());
             }),
             button('point',t('Inspect coordinates','Koordinatları incele'),()=>inspect(f)),
-            button('download',t('Export GeoJSON','GeoJSON indir'),()=>download([f],true))
+            exportLine,
+            button('edit',t('Edit line','Çizgiyi düzenle'),()=>startRevision(f)),
+            remove
         );
+        for (const action of actions.children) {
+            if (action!==exportLine) action.disabled=!!revision || saving.has(f);
+        }
     }
 }
 function selectLine(f) {
@@ -392,6 +412,7 @@ $('lang').onclick=()=>{
     language=t('tr','en');
     try { localStorage.setItem('ol.language',language); } catch {}
     desk.labels();
+    if (revision) revisionInfo();
     if (pending) $('length').textContent=description(pending);
     notify('');
     list();
@@ -401,7 +422,7 @@ $('lang').onclick=()=>{
     storageLabel();
 };
 document.addEventListener('keydown',e=>{
-    if (e.altKey || e.isComposing || e.repeat) return;
+    if (e.altKey || e.isComposing || e.repeat || $('deletePrompt').open) return;
     if (e.key==='Escape') {
         if ($('startHere').classList.contains('open')) $('startHere').classList.remove('open');
         else if (e.target===$('search') && $('search').value) {
@@ -410,12 +431,28 @@ document.addEventListener('keydown',e=>{
             list();
         }
         else if (e.target.closest('.window')) desk.minimize(e.target.closest('.window'));
+        else if (revision) desk.open('editor');
         else if (draw.getActive()) mode(false);
         else if (desk.active()) desk.minimize(desk.active());
         return;
     }
+    if (revision && (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='s') {
+        e.preventDefault();
+        if (!revision.busy) $('editSave').click();
+        return;
+    }
     if (e.target.matches('input,select,textarea,[contenteditable]')) return;
     const k=e.key.toLowerCase();
+    if (revision && !revision.busy) {
+        if (e.ctrlKey || e.metaKey) {
+            if (['z','y'].includes(k)) {
+                e.preventDefault();
+                $(k==='y' || e.shiftKey?'editRedo':'editUndo').click();
+            }
+            return;
+        }
+        if (k==='delete') $('removeVertex').click();
+    }
     if (e.ctrlKey || e.metaKey) {
         if (k==='z' && draw.getActive()) { e.preventDefault(); $('undo').click(); }
         return;
@@ -443,6 +480,8 @@ async function load() {
 }
 
 const initialLoad=load();
-for (const area of document.querySelectorAll('body > [inert]')) area.inert=false;
-$('boot').remove();
-if (!compact.matches && innerHeight>=480) desk.open('layers');
+document.addEventListener('DOMContentLoaded',()=>{
+    for (const area of document.querySelectorAll('body > [inert]')) area.inert=false;
+    $('boot').remove();
+    if (!compact.matches && innerHeight>=480) desk.open('layers');
+});

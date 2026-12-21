@@ -18,6 +18,10 @@ const paths = {
     extent:'M3 11l9-8 9 8M6 9v12h12V9M10 21v-7h4v7',
     download:'M12 2v13M7 10l5 5 5-5M4 15v6h16v-6',
     point:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M1 12h6M17 12h6M12 1v6M12 17v6',
+    edit:'M4 16 16 4l4 4L8 20H4zM13 7l4 4M4 20h16',
+    trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+    removePoint:'M2 5h5v5H2zM17 5h5v5h-5zM7 7.5h10M7 17h10',
+    redo:'M15 4l6 6-6 6M21 10H10a6 6 0 0 0-6 6v4',
     undo:'M9 4 3 10l6 6M3 10h11q7 0 7 9',
     min:'M4 18h16',max:'M4 4h16v16H4z',restore:'M4 8h12v12H4zM8 8V4h12v12h-4'
 };
@@ -113,7 +117,8 @@ const desk=(() => {
         // Fit the route in usable map space. Keep the records and coordinates
         // available alongside it whenever there is enough room.
         const width=area.clientWidth, height=area.clientHeight;
-        let box=[24,24,width-68,height-44];
+        const reserve=$('editBar').hidden ? 44 : $('editBar').offsetHeight+52;
+        let box=[24,24,width-68,Math.max(60,height-reserve)];
         const size=([l,t,r,b])=>Math.max(0,r-l)*Math.max(0,b-t);
         const minimum=size(box)*.2;
         for (const id of ['archive','inspector','editor','layers','help']) {

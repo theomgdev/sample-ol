@@ -1,5 +1,6 @@
 """Run the optional .NET 7 API against a private, disposable drawing file."""
 import json
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from shutil import copytree, ignore_patterns
@@ -47,7 +48,14 @@ if __name__ == '__main__':
             try:
                 for line in proc.stdout:
                     if 'http://127.0.0.1:' in line:
-                        check(line[line.index('http://'):].strip(), folder)
+                        url=line[line.index('http://'):].strip()
+                        if '--browser' in sys.argv:
+                            import revision
+                            with revision.server() as ui, revision.sync_playwright() as pw:
+                                browser=pw.chromium.launch(channel='chrome')
+                                revision.check(browser,ui,api=url)
+                                browser.close()
+                        check(url, folder)
                         break
                 else:
                     raise RuntimeError('API failed to start')

@@ -138,7 +138,7 @@ footer{gap:14px;color:#c5d6df;font:12px ui-monospace,Consolas,monospace;padding-
  #drawBar>div{width:100%;text-align:center}
  #guide{font-size:12px}
  #drawBar:not([hidden])~#status{bottom:158px}
- .search button{font-size:12px;padding-inline:7px}
+ .search button{flex:none;font-size:12px;padding-inline:7px}
  input,select{font-size:16px}
  th,td{padding:6px 5px;font-size:12px}
  td button{padding:3px 4px;min-height:39px}
@@ -168,6 +168,38 @@ footer{gap:14px;color:#c5d6df;font:12px ui-monospace,Consolas,monospace;padding-
  #drawBar{bottom:25px;gap:1px;padding:3px}
  #drawBar button{min-height:29px}
 }
+#editBar{position:absolute;left:12px;bottom:38px;max-width:calc(100% - 24px);z-index:8;background:white;border:1px solid #1d4559;border-radius:4px;box-shadow:0 4px 14px #112b4038;padding:7px 9px;font-size:13px}
+.editTools{display:flex;gap:4px;align-items:center;margin:5px 0}
+.editTools button{min-width:34px;padding:5px 8px}
+.editTools button:not(.primary){border:1px solid var(--rule)}
+#editStats{display:block;color:var(--teal);font-variant-numeric:tabular-nums;font-weight:600}
+#workspace:has(#editor:not([hidden])) #editBar :is(#editDetails,#editCancel,#editSave){display:none}
+#editBar:not([hidden])~#status{bottom:auto;top:8px}
+#map.modifying{cursor:crosshair}
+#map.modifying:active{cursor:grabbing}
+#inspector .actions{flex-wrap:wrap;gap:5px}
+#inspector .actions button{min-width:0;padding-inline:7px}
+button.danger,#removeVertex:enabled{color:#aa2820}
+#deletePrompt{width:min(350px,90%);border:1px solid #405565;padding:16px;color:var(--ink);border-radius:4px;box-shadow:0 8px 36px #112b4050}
+#deletePrompt::backdrop{background:#142b3c60}
+#deleteTitle{font-size:17px;padding:0;height:auto}
+#deleteTarget{overflow-wrap:anywhere;font-weight:600}
+#deletePrompt .primary{background:#a52e29}
+@media(max-width:740px){
+ #editBar{left:50%;transform:translateX(-50%);width:max-content;font-size:12px;padding:6px;bottom:28px}
+ .editTools{gap:3px;justify-content:center}
+ .editTools button{padding:4px 6px;min-height:39px}
+ #archive td:last-child{white-space:normal;min-width:100px}
+ #archive td:last-child button{width:31px}
+ #inspector .actions button{font-size:13px;gap:3px;padding-inline:5px}
+}
+@media(max-height:450px){
+ #editHint{display:none}
+ #editBar{bottom:21px;padding:3px 5px}
+ .editTools{margin:0}
+}
+#workspace.sheet-open #editBar,
+#workspace:has(.window.max:not([hidden])) #editBar,
 #workspace.sheet-open #drawBar,
 #workspace:has(.window.max:not([hidden])) #drawBar{display:none}
 #workspace.sheet-open #status{top:10px;bottom:auto}

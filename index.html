@@ -7,10 +7,11 @@
   <meta name="description" content="Draw and measure lines on a map of Türkiye. Query records, inspect coordinates and export GeoJSON in a floating-window OpenLayers workspace.">
   <meta name="theme-color" content="#192a38">
   <link rel="stylesheet" href="lib/ol/ol.css">
-  <link rel="stylesheet" href="main.css?v=6">
-  <script defer src="workspace.js?v=6"></script>
+  <link rel="stylesheet" href="main.css?v=7">
+  <script defer src="workspace.js?v=7"></script>
   <script defer src="lib/ol/ol.js"></script>
-  <script defer src="main.js?v=6"></script>
+  <script defer src="main.js?v=7"></script>
+  <script defer src="revision.js?v=7"></script>
 </head>
 <body>
 <header inert>
@@ -36,6 +37,19 @@
     <div><strong id="measure"></strong><span id="guide"></span></div>
     <button id="undo" data-icon="undo" data-label="Undo point|Son noktayı geri al"></button>
     <button id="cancel" data-tr="İptal">Cancel</button><button id="finish" class="primary" data-tr="Bitir">Finish</button>
+  </div>
+  <div id="editBar" hidden>
+    <div id="editHint" data-tr="Noktayı sürükle. Eklemek için çizgiye dokun.">Drag a point. Tap the line to insert one.</div>
+    <div class="editTools">
+      <button id="editDetails" data-icon="edit" data-label="Name and number|Ad ve numara"></button>
+      <button id="editUndo" data-icon="undo" data-label="Undo vertex change (Ctrl+Z)|Nokta işlemini geri al (Ctrl+Z)"></button>
+      <button id="editRedo" data-icon="redo" data-label="Redo vertex change (Ctrl+Y)|Nokta işlemini yinele (Ctrl+Y)"></button>
+      <button id="removeVertex" data-icon="removePoint" data-label="Remove selected point (Delete)|Seçili noktayı kaldır (Delete)"></button>
+      <button id="editCancel" data-tr="Vazgeç">Cancel</button>
+      <button id="editSave" class="primary" data-tr="Kaydet">Save</button>
+    </div>
+    <output id="editStats"></output>
+    <button id="exportDraft" hidden data-icon="download" data-tr="Taslağı GeoJSON olarak indir">Export draft as GeoJSON</button>
   </div>
   <button id="startHere" data-icon="line" data-tr="Buradan çizime başla">Start line here</button>
   <div id="status" role="status"></div>
@@ -79,7 +93,10 @@
         <option value="EPSG:3857">Web Mercator · EPSG:3857</option>
       </select>
       <div class="table"><table><thead><tr><th>#</th><th id="x">X</th><th id="y">Y</th></tr></thead><tbody id="coords"></tbody></table></div>
-      <div class="actions"><button id="saveGeo" data-icon="download">GeoJSON</button></div>
+      <div class="actions">
+        <button id="editLine" data-icon="edit" data-tr="Düzenle">Edit</button>
+        <button id="deleteLine" class="danger" data-icon="trash" data-tr="Sil">Delete</button>
+        <button id="saveGeo" data-icon="download">GeoJSON</button></div>
     </div>
   </section>
   <section id="help" class="window" role="dialog" hidden>
@@ -87,11 +104,21 @@
     <div class="content">
       <p data-tr="Çizim aracını seç veya haritaya sağ tıkla. Noktaları ekle. Son noktaya çift tıkla ya da son noktadan sonra sağ tıkla.">Choose Draw line or right-click the map. Click to add points. Double-click the last point or right-click after placing it.</p>
       <p data-tr="Başlık çubuğundan pencereyi taşı, çift tıklayarak büyüt. Pencereleri alttaki görev çubuğundan geri çağır. Çizginin üzerine tıklayarak koordinatlarını incele.">Drag a title bar to move a window, or double-click to maximize. Restore minimized windows from the taskbar. Click a saved line to inspect its vertices.</p>
+      <p data-tr="Düzenle için çizgiyi seç veya kayıtlardaki kaleme bas. Bir noktayı taşı ya da çizginin arasına tıklayıp sürükle. Bir noktayı seçip Delete ile kaldır. En az iki nokta kalmalı. Kaydet ile değişiklikleri uygula.">Select a line and choose Edit, or use the pencil in Records. Drag a vertex or click and drag a segment to insert one. Select a vertex and press Delete to remove it. Keep at least two points. Save to apply changes.</p>
       <dl><dt>D</dt><dd data-tr="Çizim">Draw line</dd><dt>R</dt><dd data-tr="Kayıtlar">Records</dd><dt>L</dt><dd data-tr="Katmanlar">Layers</dd><dt>Enter</dt><dd data-tr="Çizgiyi bitir">Finish line</dd><dt>Ctrl Z</dt><dd data-tr="Son noktayı geri al">Undo point</dd><dt>Esc</dt><dd data-tr="Çizimi iptal et veya pencereyi küçült">Cancel drawing or minimize a window</dd></dl>
       <p id="storageInfo"></p>
       <a href="https://github.com/theomgdev/sample-ol" target="_blank" rel="noopener">GitHub ↗</a>
     </div>
   </section>
+  <dialog id="deletePrompt" aria-labelledby="deleteTitle" aria-describedby="deleteTarget">
+    <h2 id="deleteTitle" data-tr="Bu çizgi silinsin mi?">Delete this line?</h2>
+    <p id="deleteTarget"></p>
+    <p data-tr="Bu işlem geri alınamaz.">This action cannot be undone.</p>
+    <form method="dialog" class="actions">
+      <button autofocus value="cancel" data-tr="Vazgeç">Cancel</button>
+      <button class="primary" value="delete" data-tr="Çizgiyi sil">Delete line</button>
+    </form>
+  </dialog>
 </main>
 <footer inert>
   <div id="tasks"></div>
